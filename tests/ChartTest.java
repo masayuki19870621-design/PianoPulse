@@ -44,6 +44,26 @@ public final class ChartTest {
             verify(Chart.keyAt(Chart.BLACK_BOUNDARIES[i]*100,700,.9f)==Chart.WHITE[Chart.BLACK_BOUNDARIES[i]]);
         }
         verify(Chart.keyAt(-1,700,.8f)==-1 && Chart.keyAt(700,700,.8f)==-1 && Chart.keyAt(50,700,1)==-1);
-        System.out.println("PASS: 3 charts, chords, misses, hit windows, scoreboard and piano hitboxes");
+        java.util.List<Chart.DetectedPitch> parsed=new java.util.ArrayList<>();
+        parsed.add(new Chart.DetectedPitch(60,100));
+        parsed.add(new Chart.DetectedPitch(64,320));
+        parsed.add(new Chart.DetectedPitch(67,550));
+        parsed.add(new Chart.DetectedPitch(72,850));
+        parsed.add(new Chart.DetectedPitch(61,1090));
+        Chart dynamic=new Chart(parsed,2200);
+        verify(dynamic.notes.size()==5);
+        verify(dynamic.notes.get(0).key==0 && dynamic.notes.get(0).at==Chart.LEAD+100);
+        verify(dynamic.notes.get(1).key==4);
+        verify(dynamic.notes.get(2).key==7);
+        verify(dynamic.notes.get(3).key==0); // C5 folds to C4
+        verify(dynamic.notes.get(4).key==1); // black key
+        verify(dynamic.end>=Chart.LEAD+2200);
+        for(Chart.Note n:dynamic.notes)verify(dynamic.hit(n.key,n.at)==1);
+        verify(dynamic.score()==100000 && dynamic.missed==0);
+        boolean rejected=false;
+        try{new Chart(new java.util.ArrayList<Chart.DetectedPitch>(),1000);}
+        catch(IllegalArgumentException expected){rejected=true;}
+        verify(rejected);
+        System.out.println("PASS: 3 preset charts, imported pitch chart, piano mapping, score and hit windows");
     }
 }
