@@ -11,6 +11,7 @@ import android.widget.FrameLayout;
 import android.app.ProgressDialog;
 import android.app.AlertDialog;
 import java.io.*;
+import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -30,6 +31,8 @@ public final class MainActivity extends Activity {
     private java.util.List<Chart.DetectedPitch> importedPitches;
     private long importedDuration;
     private int importedBpm=120;
+    private String importedHash="";
+    private EditableChart[] importedEdits=new EditableChart[3];
     private MediaPlayer soundtrack;
     private boolean soundtrackStarted;
     private boolean soundtrackFailed, soundtrackCompleted;
@@ -115,6 +118,7 @@ public final class MainActivity extends Activity {
                     label.toLowerCase(Locale.ROOT).endsWith(".mkv")?".mkv":
                     label.toLowerCase(Locale.ROOT).endsWith(".mov")?".mov":".mp4";
                 staged=new File(getCacheDir(),"pianopulse-import-"+System.nanoTime()+suffix);
+                MessageDigest digest=MessageDigest.getInstance("SHA-256");
                 try(InputStream in=getContentResolver().openInputStream(uri);
                     OutputStream out=new BufferedOutputStream(new FileOutputStream(staged))) {
                     if(in==null)throw new IOException("ファイルを開けません。");
@@ -124,8 +128,13 @@ public final class MainActivity extends Activity {
                         length+=n;
                         if(length>512L*1024*1024)throw new IOException("ファイルは512MB以下にしてください。");
                         out.write(buffer,0,n);
+                        digest.update(buffer,0,n);
                     }
                 }
+                StringBuilder hash=new StringBuilder(64);
+                for(byte b:digest.digest())
+                    hash.append(String.format(Locale.US,"%02x",b&0xff));
+                final String mediaHash=hash.toString();
                 AudioPitchAnalyzer.Result analyzed=AudioPitchAnalyzer.analyze(staged);
                 final File ready=staged;
                 runOnUiThread(()->{
@@ -137,6 +146,8 @@ public final class MainActivity extends Activity {
                     importedPitches=analyzed.pitches;
                     importedDuration=analyzed.durationMs;
                     importedBpm=analyzed.bpm;
+                    importedHash=mediaHash;
+                    importedEdits=new EditableChart[3];
                     chooseImportedDifficulty();
                 });
             } catch(Exception error) {
@@ -151,6 +162,89 @@ public final class MainActivity extends Activity {
             }
         });
     }
+    private String editedKey(int difficulty) {
+        return "edited-v2:"+importedHash+":"+difficulty;
+    }
+    private boolean hasSavedEdits(int difficulty){
+        return !importedHash.isEmpty() && getSharedPreferences("pulse",MODE_PRIVATE)
+            .contains(editedKey(difficulty));
+    }
+    private EditableChart getEdits(int difficulty){
+        if(difficulty<0 || difficulty>=3)
+            throw new IllegalArgumentException("不正な難易度です。");
+        if(importedEdits[difficulty]!=null)return importedEdits[difficulty];
+        EditableChart chart=null;
+        String stored=getSharedPreferences("pulse",MODE_PRIVATE)
+            .getString(editedKey(difficulty),null);
+        if(stored!=null){
+            try{chart=EditableChart.decode(stored,importedDuration);}
+            catch(IllegalArgumentException ignored){
+                Toast.makeText(this,"保存譜面を読み込めず自動生成版を使用します。",
+                    Toast.LENGTH_LONG).show();
+            }
+        }
+        if(chart==null)
+            chart=EditableChart.generated(importedPitches,importedDuration,difficulty);
+        importedEdits[difficulty]=chart;
+        return chart;
+    }
+    private void saveEdits(int difficulty){
+        EditableChart chart=getEdits(difficulty);
+        getSharedPreferences("pulse",MODE_PRIVATE).edit()
+            .putString(editedKey(difficulty),chart.encode()).apply();
+    }
+    private void resetEdits(int difficulty){
+        importedEdits[difficulty]=EditableChart.generated(importedPitches,importedDuration,difficulty);
+        getSharedPreferences("pulse",MODE_PRIVATE).edit()
+            .remove(editedKey(difficulty)).apply();
+    }
+    private void playEdited(int difficulty){
+        if(getEdits(difficulty).count()==0){
+            Toast.makeText(this,"ノーツがありません。難易度を変更してください。",
+                Toast.LENGTH_LONG).show();
+            return;
+        }
+        game.importedDifficulty=difficulty;
+        game.beginImported();
+    }
+    private void showEditor(int difficulty){
+        EditableChart chart=getEdits(difficulty);
+        if(chart.count()==0){
+            Toast.makeText(this,"この難易度では譜面を作れません。",Toast.LENGTH_LONG).show();
+            showPreview(difficulty);
+            return;
+        }
+        new ChartEditorUi(this,chart,ImportedChartBuilder.NAMES[difficulty],
+            ()->saveEdits(difficulty),
+            ()->playEdited(difficulty),
+            ()->showPreview(difficulty),
+            ()->new AlertDialog.Builder(this).setTitle("編集内容を破棄")
+                .setMessage("この難易度の譜面を再生成します。保存済みの変更は消えます。")
+                .setPositiveButton("再生成",(d,w)->{
+                    resetEdits(difficulty);showPreview(difficulty);
+                })
+                .setNegativeButton("キャンセル",(d,w)->showEditor(difficulty))
+                .show()).showPage(0);
+    }
+    private void showPreview(int difficulty){
+        EditableChart chart=getEdits(difficulty);
+        int holds=0,slides=0;
+        for(EditableChart.Event n:chart.snapshot()){
+            if(n.type==Chart.Note.HOLD)holds++;
+            if(n.type==Chart.Note.SLIDE)slides++;
+        }
+        String label=ImportedChartBuilder.NAMES[difficulty];
+        new AlertDialog.Builder(this).setTitle("譜面プレビュー / "+label)
+            .setMessage(importedTitle+"\n"+
+                "ノーツ数: "+chart.count()+" / HOLD: "+holds+" / SLIDE: "+slides+
+                "\n曲の長さ: "+String.format(Locale.US,"%.1f",importedDuration/1000.0)+"秒"+
+                (hasSavedEdits(difficulty)?"\n編集済み譜面を使用":"\n自動生成譜面を使用")+
+                "\n\n音階・長さは推定です。間違った箇所は編集できます。")
+            .setPositiveButton("演奏開始",(d,w)->playEdited(difficulty))
+            .setNeutralButton("ノーツを編集",(d,w)->showEditor(difficulty))
+            .setNegativeButton("難易度を変更",(d,w)->chooseImportedDifficulty())
+            .show();
+    }
     /** Select a chart after import, or retry the previous imported song. */
     private void chooseImportedDifficulty(){
         if(importedPitches==null || importedPitches.isEmpty() || importedFile==null){
@@ -158,23 +252,15 @@ public final class MainActivity extends Activity {
             return;
         }
         String[] labels=new String[3];
-        final int[] counts=new int[3];
         for(int i=0;i<3;i++){
-            counts[i]=ImportedChartBuilder.build(importedPitches,importedDuration,i).size();
-            labels[i]=ImportedChartBuilder.NAMES[i]+"  /  "+counts[i]+" ノーツ";
+            int count=getEdits(i).count();
+            labels[i]=ImportedChartBuilder.NAMES[i]+"  /  "+count+" ノーツ"+
+                (hasSavedEdits(i)?"（編集済み）":"");
         }
-        new AlertDialog.Builder(this).setTitle("自動譜面を選択")
+        new AlertDialog.Builder(this).setTitle("自動譜面の難易度を選択")
             .setMessage(importedTitle+"\n推定BPM "+importedBpm+
-                " / 音程・音の長さは推定値です。\n和音や伴奏の正確な分離は保証できません。")
-            .setItems(labels,(dialog,which)->{
-                if(counts[which]==0){
-                    Toast.makeText(this,"この難易度ではノーツを生成できません。",Toast.LENGTH_LONG).show();
-                    chooseImportedDifficulty();
-                    return;
-                }
-                game.importedDifficulty=which;
-                game.beginImported();
-            })
+                " / 和音や音の長さは推定値です。")
+            .setItems(labels,(dialog,which)->showPreview(which))
             .setNegativeButton("戻る",null).show();
     }
     private void importOrReplay(){
@@ -416,13 +502,13 @@ public final class MainActivity extends Activity {
             return event.getEventTime()-start;
         }
         String songTitle(){return song==3?importedTitle:Chart.TITLES[song];}
-        String bestKey(){return song==3?"best-import-"+importedTitle.hashCode()+"-"+
-            (importedFile==null?0:importedFile.length())+"-"+importedDifficulty:"best"+song;}
+        String bestKey(){return song==3?"best-import-v2-"+importedHash+"-"+
+            importedDifficulty+"-"+getEdits(importedDifficulty).encode().hashCode():"best"+song;}
         void beginImported() {
             if(importedPitches==null || importedPitches.isEmpty())return;
             if(!prepareSoundtrack()){menu();return;}
             clear();song=3;
-            chart=new Chart(importedPitches,importedDuration,importedDifficulty);
+            chart=new Chart(getEdits(importedDifficulty));
             nextBeat=0;feedbackAt=-10000;feedback=0;
             soundtrackStarted=false;
             mode=1;start=SystemClock.uptimeMillis();invalidate();
