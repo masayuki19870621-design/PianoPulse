@@ -229,7 +229,8 @@ final class AudioPitchAnalyzer {
                 } else if(++idle>15000)throw new IllegalStateException("音声デコードが停止しました。");
                 if(frameCount>rate*60L*12)break; // 12分まで
             }
-            if(durationMs<=0)durationMs=Math.max(1000,(long)(frameCount*1000.0/rate));
+            long decodedMs=Math.max(1000,(long)(frameCount*1000.0/rate));
+            if(durationMs<=0 || durationMs>decodedMs+2000)durationMs=decodedMs;
             return analysis.finish(durationMs);
         } finally {
             if(codec!=null){try{codec.stop();}catch(Exception ignored){}codec.release();}
