@@ -2,6 +2,17 @@ package jp.pianopulse;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+import android.widget.Toast;
+import android.app.ProgressDialog;
+import android.app.AlertDialog;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import android.content.res.AssetFileDescriptor;
 import android.graphics.*;
 import android.media.*;
@@ -11,7 +22,111 @@ import android.util.SparseIntArray;
 import android.view.*;
 
 public final class MainActivity extends Activity {
+    private static final int PICK_MEDIA = 301;
+    private final ExecutorService importWorker=Executors.newSingleThreadExecutor();
+    private File importedFile;
+    private String importedTitle="取り込んだ曲";
+    private java.util.List<Chart.DetectedPitch> importedPitches;
+    private long importedDuration;
+    private MediaPlayer soundtrack;
+    private boolean soundtrackStarted;
     private PulseView game;
+
+    /** Accept Android audio and video containers; copy to a private, seekable local file. */
+    private void pickSongFile() {
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","video/*","application/ogg"});
+        try {startActivityForResult(i,PICK_MEDIA);}
+        catch(Exception e){Toast.makeText(this,"ファイル選択が開けません: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+    }
+    private String fileLabel(Uri uri) {
+        String label="取り込んだ曲";
+        try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)) {
+            if(c!=null && c.moveToFirst())label=c.getString(0);
+        } catch(Exception ignored) {}
+        return label==null || label.isEmpty()?"取り込んだ曲":label;
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data) {
+        super.onActivityResult(request,result,data);
+        if(request!=PICK_MEDIA || result!=RESULT_OK || data==null || data.getData()==null)return;
+        Uri uri=data.getData();
+        String label=fileLabel(uri);
+        ProgressDialog dialog=new ProgressDialog(this);
+        dialog.setIndeterminate(true);
+        dialog.setCancelable(false);
+        dialog.setMessage("音声のリズム・音階を解析しています…");
+        dialog.show();
+        importWorker.execute(()->{
+            File staged=null;
+            try {
+                String suffix=label.toLowerCase(Locale.ROOT).endsWith(".mp3")?".mp3":
+                    label.toLowerCase(Locale.ROOT).endsWith(".wav")?".wav":
+                    label.toLowerCase(Locale.ROOT).endsWith(".m4a")?".m4a":
+                    label.toLowerCase(Locale.ROOT).endsWith(".webm")?".webm":
+                    label.toLowerCase(Locale.ROOT).endsWith(".mkv")?".mkv":
+                    label.toLowerCase(Locale.ROOT).endsWith(".mov")?".mov":".mp4";
+                staged=new File(getCacheDir(),"pianopulse-import-"+System.nanoTime()+suffix);
+                try(InputStream in=getContentResolver().openInputStream(uri);
+                    OutputStream out=new BufferedOutputStream(new FileOutputStream(staged))) {
+                    if(in==null)throw new IOException("ファイルを開けません。");
+                    byte[] buffer=new byte[128*1024];
+                    long length=0;int n;
+                    while((n=in.read(buffer))!=-1) {
+                        length+=n;
+                        if(length>512L*1024*1024)throw new IOException("ファイルは512MB以下にしてください。");
+                        out.write(buffer,0,n);
+                    }
+                }
+                AudioPitchAnalyzer.Result result=AudioPitchAnalyzer.analyze(staged);
+                final File ready=staged;
+                runOnUiThread(()->{
+                    dialog.dismiss();
+                    closeSoundtrack();
+                    if(importedFile!=null && !importedFile.equals(ready))importedFile.delete();
+                    importedFile=ready;
+                    importedTitle=label;
+                    importedPitches=result.pitches;
+                    importedDuration=result.durationMs;
+                    Toast.makeText(this,"解析完了: "+result.pitches.size()+" ノーツ / BPM目安 "+result.bpm,Toast.LENGTH_LONG).show();
+                    game.beginImported();
+                });
+            } catch(Exception error) {
+                if(staged!=null)staged.delete();
+                final String message=error.getMessage()==null?error.getClass().getSimpleName():error.getMessage();
+                runOnUiThread(()->{
+                    dialog.dismiss();
+                    new AlertDialog.Builder(this).setTitle("解析できませんでした")
+                        .setMessage(message+"\n\n音声入りMP4（AAC）やMP3で試してください。")
+                        .setPositiveButton("OK",null).show();
+                });
+            }
+        });
+    }
+    private void closeSoundtrack() {
+        if(soundtrack!=null) {
+            try{soundtrack.stop();}catch(Exception ignored){}
+            soundtrack.release();soundtrack=null;
+        }
+        soundtrackStarted=false;
+    }
+    private boolean prepareSoundtrack() {
+        closeSoundtrack();
+        if(importedFile==null)return false;
+        try{
+            soundtrack=new MediaPlayer();
+            soundtrack.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            soundtrack.setDataSource(importedFile.getAbsolutePath());
+            soundtrack.prepare();
+            return true;
+        }catch(Exception error){
+            closeSoundtrack();
+            Toast.makeText(this,"音声再生に失敗: "+error.getMessage(),Toast.LENGTH_LONG).show();
+            return false;
+        }
+    }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
@@ -19,7 +134,11 @@ public final class MainActivity extends Activity {
         setContentView(game);
     }
     @Override protected void onPause() { if (game!=null) game.pause(); super.onPause(); }
-    @Override protected void onDestroy() { if(game!=null) game.pool.release(); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        closeSoundtrack();importWorker.shutdownNow();
+        if(game!=null)game.pool.release();
+        super.onDestroy();
+    }
     @Override public void onBackPressed() { if(game.mode!=0) game.back(); else super.onBackPressed(); }
 
     final class PulseView extends View {
@@ -30,6 +149,7 @@ public final class MainActivity extends Activity {
         final Typeface body = Typeface.create("sans-serif-medium", Typeface.NORMAL);
         final RectF tmp = new RectF();
         final RectF[] songButtons={new RectF(),new RectF(),new RectF()};
+        final RectF importButton=new RectF();
         final RectF practice = new RectF(), pauseButton = new RectF(), primary = new RectF(),
             secondary = new RectF(), offsetMinus = new RectF(), offsetPlus = new RectF();
         final SparseIntArray held = new SparseIntArray();
@@ -87,20 +207,43 @@ public final class MainActivity extends Activity {
         }
         void clear() { held.clear(); java.util.Arrays.fill(active,0); java.util.Arrays.fill(flash,0); }
         void silence() { for(int id:streams) if(id!=0)pool.stop(id); java.util.Arrays.fill(streams,0); nextStream=0; }
-        void menu() { silence(); clear(); mode=0; invalidate(); }
+        void menu() { closeSoundtrack();silence(); clear(); mode=0; invalidate(); }
         void back() { if(mode==1) pause(); else menu(); }
-        void pause() { if(mode==1){frozen=now();mode=4;clear();silence();invalidate();} else if(mode==2){clear();silence();invalidate();} }
-        void resume() { clear(); start=SystemClock.uptimeMillis()-frozen; mode=1; invalidate(); }
+        void pause() { if(mode==1){
+            frozen=now();mode=4;clear();silence();
+            if(soundtrack!=null && soundtrack.isPlaying())soundtrack.pause();
+            invalidate();
+        } else if(mode==2){clear();silence();invalidate();} }
+        void resume() {
+            clear();start=SystemClock.uptimeMillis()-frozen;mode=1;
+            if(song==3 && soundtrack!=null && soundtrackStarted){
+                soundtrack.seekTo((int)Math.max(0,frozen-Chart.LEAD));
+                soundtrack.start();
+            }
+            invalidate();
+        }
         long now(){return SystemClock.uptimeMillis()-start;}
+        String songTitle(){return song==3?importedTitle:Chart.TITLES[song];}
+        String bestKey(){return song==3?"best-import-"+(importedFile==null?"unknown":importedFile.getName()):"best"+song;}
+        void beginImported() {
+            if(importedPitches==null || importedPitches.isEmpty())return;
+            if(!prepareSoundtrack()){menu();return;}
+            clear();song=3;chart=new Chart(importedPitches,importedDuration);
+            nextBeat=0;feedbackAt=-10000;feedback=0;
+            soundtrackStarted=false;
+            mode=1;start=SystemClock.uptimeMillis();invalidate();
+        }
         void begin(int s) {
+            closeSoundtrack();
             clear(); song=s; chart=new Chart(s); nextBeat=-(int)(Chart.LEAD/chart.beat); feedbackAt=-10000; feedback=0;
             mode=1; start=SystemClock.uptimeMillis(); invalidate();
         }
         void finish() {
             chart.advance(Long.MAX_VALUE);
-            int best=prefs.getInt("best"+song,0);
+            closeSoundtrack();
+            int best=prefs.getInt(bestKey(),0);
             newBest=chart.score()>best;
-            if(newBest) prefs.edit().putInt("best"+song,chart.score()).apply();
+            if(newBest)prefs.edit().putInt(bestKey(),chart.score()).apply();
             clear(); mode=3; invalidate();
         }
         void rr(Canvas c,float a,float b,float d,float e,float radius,int color) {
@@ -132,9 +275,13 @@ public final class MainActivity extends Activity {
                 if(mode==1) {
                     long t=now();
                     if(chart.advance(t-offset)>0){feedback=4;feedbackAt=t;}
+                    if(song==3 && soundtrack!=null && !soundtrackStarted && t>=Chart.LEAD) {
+                        try{soundtrack.start();soundtrackStarted=true;}
+                        catch(Exception ignored){}
+                    }
                     if(t>=chart.end+Math.max(0,offset)){finish();c.restore();return;}
                     long scheduled=Chart.LEAD+nextBeat*(long)chart.beat;
-                    if(t>=scheduled && scheduled<chart.end-300) {
+                    if(song!=3 && t>=scheduled && scheduled<chart.end-300) {
                         int current=(int)Math.floor((double)(t-Chart.LEAD)/chart.beat);
                         int[] bass={0,5,7,0};
                         if(t-(Chart.LEAD+current*(long)chart.beat)<85) {
@@ -176,8 +323,9 @@ public final class MainActivity extends Activity {
                 right(c,best>0?String.format(java.util.Locale.US,"%,d",best):"▶",x+available-14*dp,y+row*.61f,13*dp,GOLD);
             }
             float py=sy+3*(row+8*dp)+4*dp;
-            button(c,practice,x,py,available,43*dp,"フリー演奏",false);
-            float oy=py+53*dp;
+            button(c,importButton,x,py,available,43*dp,"音声・動画から譜面を自動生成",true);
+            button(c,practice,x,py+49*dp,available,40*dp,"フリー演奏",false);
+            float oy=py+97*dp;
             button(c,offsetMinus,x,oy,41*dp,36*dp,"−",false);
             button(c,offsetPlus,w-x-41*dp,oy,41*dp,36*dp,"＋",false);
             center(c,"判定調整  "+(offset>0?"+":"")+offset+" ms",oy+23*dp,13*dp,SUB);
@@ -187,7 +335,7 @@ public final class MainActivity extends Activity {
             margin=11*dp;
             fieldTop=Math.min(90*dp,h*.21f); line=h*.71f; keysBottom=h-11*dp;
             float kw=(w-margin*2)/7f, keyHeight=keysBottom-line;
-            left(c,mode==2?"フリー演奏":Chart.TITLES[song],margin+3*dp,24*dp,15*dp,INK);
+            left(c,mode==2?"フリー演奏":songTitle(),margin+3*dp,24*dp,15*dp,INK);
             if(mode!=2) {
                 left(c,String.format(java.util.Locale.US,"%06d",chart.score()),margin+3*dp,56*dp,25*dp,MINT);
                 right(c,chart.combo+" COMBO",w-59*dp,56*dp,12*dp,SUB);
@@ -249,7 +397,7 @@ public final class MainActivity extends Activity {
 
         void drawResults(Canvas c) {
             float x=19*dp, top=h*.13f;
-            center(c,"R E S U L T   /   "+Chart.TITLES[song],top,13*dp,MINT);
+            center(c,"R E S U L T   /   "+songTitle(),top,13*dp,MINT);
             label(c,chart.rank(),w/2,top+81*dp,73*dp,GOLD,Paint.Align.CENTER,true);
             center(c,String.format(java.util.Locale.US,"%,d",chart.score())+(newBest?"  NEW BEST":""),top+118*dp,24*dp,INK);
             float y=top+140*dp;
@@ -296,13 +444,14 @@ public final class MainActivity extends Activity {
             float x=event.getX(i)-x0,y=event.getY(i)-y0;
             if(mode==0){
                 for(int j=0;j<3;j++) if(songButtons[j].contains(x,y)){begin(j);return true;}
+                if(importButton.contains(x,y)){MainActivity.this.pickSongFile();return true;}
                 if(practice.contains(x,y)){clear(); mode=2; invalidate();}
                 else if(offsetMinus.contains(x,y)||offsetPlus.contains(x,y)){
                     offset=Math.max(-150,Math.min(150,offset+(offsetPlus.contains(x,y)?10:-10)));
                     prefs.edit().putInt("offset",offset).apply();invalidate();
                 }
             } else if(mode==3 || mode==4){
-                if(primary.contains(x,y)){if(mode==3)begin(song);else resume();}
+                if(primary.contains(x,y)){if(mode==3){if(song==3)beginImported();else begin(song);}else resume();}
                 else if(secondary.contains(x,y))menu();
             }
             performClick();
