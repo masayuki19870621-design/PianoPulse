@@ -2,6 +2,16 @@
 
 ピアノの鍵盤を使った独立Androidリズムゲーム。
 
+## v1.6.0：自動生成譜面の編集（Phase E1）
+
+- 取り込んだ曲をEASY / NORMAL / HARDから選び、**譜面のノーツ数とHOLD/SLIDE数をプレビュー**
+- ノーツを12件ずつ一覧表示。**時刻・音階・種類（TAP/HOLD/SLIDE）・長さ・SLIDE終点**を編集
+- ノーツの追加・削除、検証済みの重複防止、編集済み譜面からの再プレイ
+- 編集を曲ファイルのSHA-256と難易度ごとに保存。同じ音源を再取り込みすると復元
+- 編集済み譜面を破棄して自動生成版へ戻す機能
+- **未実装**：波形をドラッグする編集UI、24鍵、完全な多声音の自動採譜
+- [Phase E1実装レポート](docs/PHASE_E_EDITOR_REPORT.md)
+
 ## v1.5.0：解析からEASY / NORMAL / HARD譜面を生成（Phase D 初期版）
 
 - ピアノ音の立ち上がり・主音高・継続時間・信頼度をFFTフレーム列から推定
@@ -67,7 +77,7 @@ bash test.sh
 ANDROID_HOME=/path/to/android-sdk bash build.sh
 ```
 
-出力: `build/PianoPulse-v1.5.0.apk`（Android 6.0以上）。
+出力: `build/PianoPulse-v1.6.0.apk`（Android 6.0以上）。
 GitHub Actionsの「Build PianoPulse APK」でもテストとAPKビルドが行われ、APKがartifactとして添付されます。
 
 注意: APKはテスト用署名です。署名鍵を毎回生成すると既存版に上書きインストールできないため、その場合は旧版のデータをバックアップ後にアンインストールしてからインストールしてください。正式な固定署名鍵はGitHub Secrets等の安全な方法で別途管理が必要です。
