@@ -15,8 +15,21 @@ final class Chart {
 
     static final class Note {
         final int key; final long at;
+        static final int TAP=0, HOLD=1, SLIDE=2;
+        final int type, targetKey;
+        final long until;
         int verdict; // 0 unjudged, 1 perfect, 2 great, 3 good, 4 miss
-        Note(int key, long at) { this.key = key; this.at = at; }
+        int startQuality; // original accuracy while a gesture is in progress
+        int pointer=-1;
+        int currentKey=-1;
+        boolean started, reached;
+        Note(int key, long at) { this(key,at,TAP,at,key); }
+        Note(int key,long at,int type,long until,int targetKey) {
+            if(key<0 || key>=12 || targetKey<0 || targetKey>=12 || until<at)
+                throw new IllegalArgumentException("invalid note key or duration");
+            this.key=key;this.at=at;this.type=type;this.until=until;
+            this.targetKey=targetKey;
+        }
     }
     static final class DetectedPitch {
         final int midi; final long atMs;
@@ -26,6 +39,7 @@ final class Chart {
     final int beat;
     final long end;
     private int cursor;
+    private final List<Note> activeGestures=new ArrayList<>();
     int perfect, great, good, missed, combo, bestCombo;
 
     Chart(int song) {
@@ -50,7 +64,15 @@ final class Chart {
         for (int[] block : seq) for (int key : block) {
             long at = LEAD + i * (song == 2 ? beat / 2 : beat);
             if (key >= 0) {
-                notes.add(new Note(key, at));
+                if(song==2 && i%16==4) {
+                    notes.add(new Note(key,at,Note.HOLD,at+beat*3L/2,key));
+                } else if(song==2 && i%16==10) {
+                    int destination=WHITE[(i/16+4)%WHITE.length];
+                    if(destination==key)destination=WHITE[(i/16+5)%WHITE.length];
+                    notes.add(new Note(key,at,Note.SLIDE,at+beat*3L/2,destination));
+                } else {
+                    notes.add(new Note(key, at));
+                }
                 if (song == 2 && i % 8 == 0) notes.add(new Note((key+7)%12, at));
             }
             i++;
@@ -70,32 +92,115 @@ final class Chart {
         end=Math.max(LEAD+durationMs+500,notes.get(notes.size()-1).at+700);
     }
 
-    int advance(long now) {
-        int n = 0;
-        while (cursor < notes.size() && notes.get(cursor).at + WINDOW < now) {
-            Note old = notes.get(cursor++);
-            if (old.verdict == 0) { old.verdict = 4; missed++; combo = 0; n++; }
-        }
-        return n;
+    private void result(Note n,int quality){
+        if(n.verdict!=0)return;
+        n.verdict=quality;
+        if(quality==1)perfect++;
+        else if(quality==2)great++;
+        else if(quality==3)good++;
+        else missed++;
+        if(quality==4)combo=0;
+        else bestCombo=Math.max(bestCombo,++combo);
     }
-
-    int hit(int key, long now) {
+    private static int quality(long d){
+        return d<=PERFECT?1:d<=GREAT?2:d<=WINDOW?3:4;
+    }
+    /**
+     * Completes held notes at their real end time; pointer movement itself never
+     * causes MISS. Unstarted gestures expire only after their tap window.
+     */
+    int advance(long now){
+        int failures=0;
+        for(int i=activeGestures.size()-1;i>=0;i--){
+            Note n=activeGestures.get(i);
+            if(n.verdict!=0){activeGestures.remove(i);continue;}
+            if(now>=n.until){
+                if(n.currentKey==(n.type==Note.HOLD?n.key:n.targetKey)
+                        &&(n.type!=Note.SLIDE || n.reached))result(n,n.startQuality);
+                else {result(n,4);failures++;}
+                activeGestures.remove(i);
+            }
+        }
+        while(cursor<notes.size() && notes.get(cursor).at+WINDOW<now){
+            Note n=notes.get(cursor++);
+            if(n.verdict==0 && !n.started){result(n,4);failures++;}
+        }
+        return failures;
+    }
+    /** Standard single-key TAP/CHORD path; kept for the imported audio charts. */
+    int hit(int key,long now) {
         advance(now);
-        Note chosen = null;
-        long diff = WINDOW + 1;
-        for (int i = cursor; i < notes.size(); i++) {
-            Note n = notes.get(i);
-            if (n.at > now + WINDOW) break;
-            long d = Math.abs(n.at - now);
-            if (n.verdict == 0 && n.key == key && d < diff) { diff=d; chosen=n; }
+        Note selected=null;
+        long best=WINDOW+1;
+        for(int i=cursor;i<notes.size();i++){
+            Note n=notes.get(i);
+            if(n.at>now+WINDOW)break;
+            long d=Math.abs(n.at-now);
+            if(n.verdict==0 && !n.started && n.type==Note.TAP
+                    && n.key==key && d<best){selected=n;best=d;}
         }
-        if (chosen == null) return 0;
-        if (diff <= PERFECT) { chosen.verdict = 1; perfect++; }
-        else if (diff <= GREAT) { chosen.verdict = 2; great++; }
-        else { chosen.verdict = 3; good++; }
-        bestCombo = Math.max(bestCombo, ++combo);
-        return chosen.verdict;
+        if(selected==null)return 0;
+        int verdict=quality(best);
+        result(selected,verdict);
+        return verdict;
     }
+    /**
+     * Touch route for TAP, HOLD, SLIDE. Returns 5 for an accepted gesture start
+     * (its score is awarded at end), 0 for no note, or 1..3 for TAP quality.
+     */
+    int press(int pointer,int key,long now) {
+        advance(now);
+        Note selected=null;long best=WINDOW+1;
+        for(int i=cursor;i<notes.size();i++){
+            Note n=notes.get(i);
+            if(n.at>now+WINDOW)break;
+            long d=Math.abs(n.at-now);
+            if(n.verdict==0 && !n.started && n.key==key && d<best){
+                selected=n;best=d;
+            }
+        }
+        if(selected==null)return 0;
+        int accuracy=quality(best);
+        if(selected.type==Note.TAP){result(selected,accuracy);return accuracy;}
+        selected.started=true;selected.pointer=pointer;selected.currentKey=key;
+        selected.startQuality=accuracy;
+        selected.reached=selected.type==Note.HOLD;
+        activeGestures.add(selected);
+        return 5;
+    }
+    /** Movement may cross other keys. A brief detour does not fail a gesture. */
+    void move(int pointer,int key,long now){
+        advance(now);
+        for(Note n:activeGestures)if(n.pointer==pointer && n.verdict==0){
+            n.currentKey=key;
+            if(n.type==Note.SLIDE && key==n.targetKey && now>=n.at)
+                n.reached=true;
+        }
+    }
+    /** An early release fails; release close to the end is accepted. */
+    int release(int pointer,long now){
+        advance(now);
+        int verdict=0;
+        for(int i=activeGestures.size()-1;i>=0;i--){
+            Note n=activeGestures.get(i);
+            if(n.pointer!=pointer || n.verdict!=0)continue;
+            boolean completed=now>=n.until-100
+                && n.currentKey==(n.type==Note.HOLD?n.key:n.targetKey)
+                &&(n.type!=Note.SLIDE || n.reached);
+            verdict=completed?n.startQuality:4;
+            result(n,verdict);activeGestures.remove(i);
+        }
+        return verdict;
+    }
+    /** Explicit interruption for pause, cancellation or app backgrounding. */
+    int cancelAll(){
+        int failures=0;
+        for(Note n:activeGestures)if(n.verdict==0){result(n,4);failures++;}
+        activeGestures.clear();
+        return failures;
+    }
+    boolean hasActiveGesture(){return !activeGestures.isEmpty();}
+    int activeCount(){return activeGestures.size();}
 
     int score() { return (100000*perfect + 75000*great + 45000*good) / notes.size(); }
     String rank() { int s = score(); return s>=95000?"S":s>=85000?"A":s>=70000?"B":s>=50000?"C":"D"; }
