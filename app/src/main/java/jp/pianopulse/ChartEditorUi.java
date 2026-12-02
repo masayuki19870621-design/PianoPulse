@@ -25,16 +25,17 @@ final class ChartEditorUi {
     private final Activity activity;
     private final EditableChart chart;
     private final String difficulty;
-    private final Runnable onSave,onPlay,onBack;
+    private final Runnable onSave,onPlay,onBack,onReset;
 
     ChartEditorUi(Activity activity,EditableChart chart,String difficulty,
-                  Runnable onSave,Runnable onPlay,Runnable onBack) {
+                  Runnable onSave,Runnable onPlay,Runnable onBack,Runnable onReset) {
         this.activity=activity;
         this.chart=chart;
         this.difficulty=difficulty;
         this.onSave=onSave;
         this.onPlay=onPlay;
         this.onBack=onBack;
+        this.onReset=onReset;
     }
     private int px(int dp){return Math.round(dp*activity.getResources().getDisplayMetrics().density);}
     private String describe(EditableChart.Event n,int index){
@@ -53,17 +54,19 @@ final class ChartEditorUi {
         final int count=Math.min(PAGE_SIZE,chart.count()-first);
         final int moreBefore=page>0?1:0;
         final int moreAfter=page<maxPage?1:0;
-        String[] items=new String[count+moreBefore+moreAfter];
+        String[] items=new String[count+moreBefore+moreAfter+1];
         int j=0;
         if(moreBefore!=0)items[j++]="▲ 前の12ノーツ";
         for(int i=0;i<count;i++)items[j++]=describe(chart.get(first+i),first+i);
-        if(moreAfter!=0)items[j]="▼ 次の12ノーツ";
+        if(moreAfter!=0)items[j++]="▼ 次の12ノーツ";
+        items[j]="↺ 自動生成譜面に戻す";
         new AlertDialog.Builder(activity)
             .setTitle("譜面編集 "+difficulty+"  "+(page+1)+"/"+(maxPage+1)+
                 "  ("+chart.count()+"音)")
             .setItems(items,(d,position)->{
                 if(moreBefore!=0 && position==0){showPage(page-1);return;}
-                if(moreAfter!=0 && position==items.length-1){showPage(page+1);return;}
+                if(moreAfter!=0 && position==moreBefore+count){showPage(page+1);return;}
+                if(position==items.length-1){onReset.run();return;}
                 int index=first+position-moreBefore;
                 showNoteForm(index,page);
             })
