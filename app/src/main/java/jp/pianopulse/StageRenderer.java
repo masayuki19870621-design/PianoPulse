@@ -1,0 +1,220 @@
+package jp.pianopulse;
+
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.os.SystemClock;
+
+/**
+ * Mist Sonata: original, asset-free playfield.
+ * Purely visual. Does not change note timing, score, touch hit boxes or audio.
+ */
+final class StageRenderer {
+    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF rect=new RectF();
+    private final Path path=new Path();
+    private final Typeface labels=Typeface.create("sans-serif-medium",Typeface.NORMAL);
+    private LinearGradient sky;
+    private RadialGradient moon;
+    private int cachedW=-1,cachedH=-1;
+    private static final int LIGHT=0xfff3f0de, DARK=0xff122039, MINT=0xff6edfcc,
+        LAVENDER=0xffbbaef3, GOLD=0xffeacb89;
+    private void solid(int color){
+        p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(color);
+    }
+    private void rounded(Canvas c,float left,float top,float right,float bottom,float radius,int color){
+        if(bottom<=top || right<=left)return;
+        solid(color);rect.set(left,top,right,bottom);c.drawRoundRect(rect,radius,radius,p);
+    }
+    private static int mix(int a,int b,float t){
+        t=Math.max(0,Math.min(1,t));
+        return Color.argb(Math.round(Color.alpha(a)+(Color.alpha(b)-Color.alpha(a))*t),
+            Math.round(Color.red(a)+(Color.red(b)-Color.red(a))*t),
+            Math.round(Color.green(a)+(Color.green(b)-Color.green(a))*t),
+            Math.round(Color.blue(a)+(Color.blue(b)-Color.blue(a))*t));
+    }
+    private void gradients(float w,float h){
+        int wi=Math.round(w),hi=Math.round(h);
+        if(wi==cachedW && hi==cachedH)return;
+        cachedW=wi;cachedH=hi;
+        sky=new LinearGradient(0,0,0,h,
+            new int[]{0xff0a1425,0xff172843,0xff31425b,0xff131e32},
+            new float[]{0,.36f,.68f,1},Shader.TileMode.CLAMP);
+        moon=new RadialGradient(w*.77f,h*.21f,Math.max(20,w*.42f),
+            new int[]{0x66cad5e2,0x22364d77,0x001a2540},
+            new float[]{0,.46f,1},Shader.TileMode.CLAMP);
+    }
+    /** Safe for menu, settings and results too. Dimming darkens only the scenery. */
+    void backdrop(Canvas c,float w,float h,long time,int dimPercent){
+        gradients(w,h);
+        p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShader(sky);
+        c.drawRect(0,0,w,h,p);
+        p.setShader(moon);
+        c.drawCircle(w*.77f,h*.21f,Math.max(20,w*.42f),p);
+        solid(0x66e0e9e4);
+        c.drawCircle(w*.77f,h*.20f,w*.035f,p);
+        solid(0x225c86a5);
+        c.drawCircle(w*.77f,h*.20f,w*.054f,p);
+        // Distant shoreline and mountain silhouette, no pre-existing game's art.
+        path.reset();
+        path.moveTo(0,h*.53f);
+        path.cubicTo(w*.17f,h*.46f,w*.30f,h*.54f,w*.48f,h*.50f);
+        path.cubicTo(w*.72f,h*.45f,w*.90f,h*.55f,w,h*.48f);
+        path.lineTo(w,h);path.lineTo(0,h);path.close();
+        solid(0x7743526b);c.drawPath(path,p);
+        path.reset();path.moveTo(0,h*.63f);
+        path.cubicTo(w*.25f,h*.60f,w*.40f,h*.66f,w*.64f,h*.61f);
+        path.cubicTo(w*.77f,h*.58f,w*.91f,h*.63f,w,h*.60f);
+        path.lineTo(w,h);path.lineTo(0,h);path.close();
+        solid(0x77435773);c.drawPath(path,p);
+        // Distant fireflies; deterministic and inexpensive (no per-frame allocations).
+        for(int i=0;i<25;i++){
+            float x=(float)(w*(.04+.92*fract(Math.sin(i*48.123+1.23)*5821.77)));
+            float y=(float)(h*(.16+.51*fract(Math.sin(i*18.241+2.3)*3817.11)));
+            float pulse=(float)(.5+.5*Math.sin(time*.00075+i*2.11));
+            solid(Color.argb(Math.round(18+42*pulse),221,239,237));
+            c.drawCircle(x,y,Math.max(.6f,1.1f*pulse),p);
+        }
+        // Soft mist layered close to the horizon.
+        float drift=(float)Math.sin(time*.00017)*w*.035f;
+        rounded(c,-w*.1f+drift,h*.55f,w*.75f+drift,h*.57f,8,0x154d88a2);
+        rounded(c,w*.17f-drift,h*.62f,w*1.1f-drift,h*.64f,12,0x164c91a9);
+        solid(Color.argb(Math.round(StageSettings.dim(dimPercent)*2.55f),7,12,24));
+        c.drawRect(0,0,w,h,p);
+    }
+    private static double fract(double x){return x-Math.floor(x);}
+    private float center(int key,float margin,float kw) {
+        for(int i=0;i<Chart.WHITE.length;i++)
+            if(Chart.WHITE[i]==key)return margin+(i+.5f)*kw;
+        for(int i=0;i<Chart.BLACK.length;i++)
+            if(Chart.BLACK[i]==key)return margin+Chart.BLACK_BOUNDARIES[i]*kw;
+        return margin;
+    }
+    private static boolean black(int key) {
+        for(int k:Chart.BLACK)if(k==key)return true;
+        return false;
+    }
+    private void track(Canvas c,float w,float margin,float top,float line,float dp){
+        float width=w-2*margin,farWidth=width*.81f;
+        float left=(w-farWidth)*.5f,right=w-left;
+        path.reset();path.moveTo(left,top);path.lineTo(right,top);
+        path.lineTo(w-margin,line);path.lineTo(margin,line);path.close();
+        solid(0x99111d30);c.drawPath(path,p);
+        for(int i=0;i<=7;i++){
+            float t=i/7f;
+            solid(0x344e7290);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(i==0||i==7?1.7f*dp:.9f*dp);
+            c.drawLine(left+farWidth*t,top,margin+width*t,line,p);
+        }
+        for(int i=1;i<=6;i++){
+            float q=(float)(i/7.0),y=top+(line-top)*q*q;
+            float s=.81f+.19f*q*q,hw=width*s*.5f;
+            solid(0x214a6781);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp*.7f);
+            c.drawLine(w*.5f-hw,y,w*.5f+hw,y,p);
+        }
+        p.setStyle(Paint.Style.FILL);
+    }
+    private void notes(Canvas c,float w,float margin,float top,float line,float dp,
+            long t,Chart chart,int speedPercent,int effects){
+        long lead=StageSettings.visualLead(Chart.LEAD,speedPercent);
+        float height=line-top,kw=(w-margin*2)/7f;
+        if(chart==null)return;
+        c.save();c.clipRect(margin,top,w-margin,line+dp);
+        for(Chart.Note n:chart.notes){
+            if(n.verdict!=0 || n.at<t-Chart.WINDOW || n.at>t+lead)continue;
+            float progress=(float)(1.0-(n.at-t)/(double)lead);
+            float y=top+height*progress;
+            float scale=.81f+.19f*progress;
+            float x=w*.5f+(center(n.key,margin,kw)-w*.5f)*scale;
+            boolean isBlack=black(n.key);
+            float half=kw*(isBlack?.23f:.34f)*scale;
+            float thick=Math.max(4*dp,Math.min(12*dp,kw*.31f))*(.70f+.30f*progress);
+            if(effects>0){
+                float spread=(2+effects*2)*dp*scale;
+                rounded(c,x-half-spread,y-thick-spread,
+                    x+half+spread,y+spread,thick*.68f,
+                    isBlack?0x337f7ade:0x3362d9d2);
+            }
+            int base=isBlack?LAVENDER:LIGHT;
+            rounded(c,x-half,y-thick*.64f,x+half,y+thick*.12f,thick*.26f,base);
+            rounded(c,x-half+dp,y-thick*.64f,x+half-dp,y-thick*.45f,dp,
+                isBlack?0xffe9dcff:0xffffffff);
+            rounded(c,x-half,y+thick*.08f,x+half,y+thick*.30f,dp,
+                isBlack?0x996f5e9d:0x9968c9c2);
+        }
+        c.restore();
+    }
+    private void keyboard(Canvas c,float w,float margin,float line,float bottom,float dp,
+            int[] active,long[] flashes,int effects){
+        float kw=(w-margin*2)/7f,kh=bottom-line;
+        rounded(c,margin-2*dp,line-2*dp,w-margin+2*dp,bottom+3*dp,5*dp,0xff07101e);
+        for(int i=0;i<7;i++){
+            int key=Chart.WHITE[i];float x=margin+i*kw;
+            boolean hit=active[key]>0 || flashes[key]>SystemClock.uptimeMillis();
+            rounded(c,x+1*dp,line+2*dp,x+kw-1*dp,bottom-1*dp,5*dp,
+                hit?0xffa2f4e2:LIGHT);
+            rounded(c,x+2*dp,bottom-7*dp,x+kw-2*dp,bottom-1*dp,3*dp,
+                hit?0xff50b8ac:0xffc7c6c2);
+            solid(hit?0xff183d46:0xff465263);
+            p.setTypeface(labels);p.setTextSize(Math.min(14*dp,kw*.35f));
+            p.setTextAlign(Paint.Align.CENTER);
+            c.drawText(Chart.NAMES[key],x+kw*.5f,bottom-17*dp,p);
+        }
+        for(int i=0;i<5;i++){
+            int key=Chart.BLACK[i];float x=margin+Chart.BLACK_BOUNDARIES[i]*kw;
+            boolean hit=active[key]>0 || flashes[key]>SystemClock.uptimeMillis();
+            rounded(c,x-kw*.29f,line+1*dp,x+kw*.29f,line+kh*.63f,4*dp,
+                hit?0xffc2b4ed:DARK);
+            rounded(c,x-kw*.23f,line+4*dp,x+kw*.23f,line+kh*.43f,3*dp,
+                hit?0xffe0d6ff:0xff243854);
+            rounded(c,x-kw*.24f,line+kh*.53f,x+kw*.24f,line+kh*.62f,2*dp,
+                hit?0xffaa9bed:0xff0c1525);
+        }
+        // A thin illuminated judgment line stays separate from the keyboard.
+        rounded(c,margin,line-3*dp,w-margin,line+2*dp,2*dp,MINT);
+        if(effects>0){
+            rounded(c,margin,line-7*dp,w-margin,line-4*dp,3*dp,0x225ee5ce);
+        }
+    }
+    private void impacts(Canvas c,float w,float margin,float line,float dp,
+            long[] flashes,int[] active,int effects){
+        if(effects<=0)return;
+        long u=SystemClock.uptimeMillis();
+        float kw=(w-margin*2)/7f;
+        for(int k=0;k<12;k++){
+            long remaining=flashes[k]-u;
+            if(remaining<=0 && active[k]<=0)continue;
+            float progress=remaining>0?1f-Math.min(1f,remaining/180f):.65f;
+            float x=center(k,margin,kw);
+            float radius=kw*(.19f+.48f*progress)*(effects==3?1.45f:1);
+            solid(Color.argb(Math.max(0,Math.round(90*(1-progress))),111,238,218));
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth((1.2f+effects*.6f)*dp);
+            c.drawCircle(x,line,radius,p);
+            p.setStyle(Paint.Style.FILL);
+            if(effects>=2){
+                for(int j=0;j<4+effects*2;j++){
+                    float a=(float)(j*Math.PI*2/(4+effects*2)+k*.39);
+                    float d=radius*(.7f+fract(Math.sin(j*28.3+k)*50)*.5f);
+                    solid(Color.argb(Math.max(0,Math.round(130*(1-progress))),231,242,229));
+                    c.drawCircle(x+(float)Math.cos(a)*d,line+(float)Math.sin(a)*d,
+                        Math.max(.7f,dp*.8f),p);
+                }
+            }
+        }
+    }
+    void draw(Canvas c,float w,float h,float margin,float top,float line,float bottom,
+            float dp,long time,Chart chart,int[] active,long[] flashes,
+            int speedPercent,int effects,int dim,boolean free){
+        backdrop(c,w,h,time,dim);
+        track(c,w,margin,top,line,dp);
+        if(!free)notes(c,w,margin,top,line,dp,time,chart,speedPercent,effects);
+        keyboard(c,w,margin,line,bottom,dp,active,flashes,effects);
+        impacts(c,w,margin,line,dp,flashes,active,effects);
+    }
+}
