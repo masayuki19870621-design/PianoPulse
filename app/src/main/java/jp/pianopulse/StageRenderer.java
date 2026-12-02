@@ -169,11 +169,11 @@ final class StageRenderer {
         for(int i=0;i<5;i++){
             int key=Chart.BLACK[i];float x=margin+Chart.BLACK_BOUNDARIES[i]*kw;
             boolean hit=active[key]>0 || flashes[key]>SystemClock.uptimeMillis();
-            rounded(c,x-kw*.29f,line+1*dp,x+kw*.29f,line+kh*.63f,4*dp,
+            rounded(c,x-kw*.29f,line+1*dp,x+kw*.29f,line+kh*.60f,4*dp,
                 hit?0xffc2b4ed:DARK);
-            rounded(c,x-kw*.23f,line+4*dp,x+kw*.23f,line+kh*.43f,3*dp,
+            rounded(c,x-kw*.23f,line+4*dp,x+kw*.23f,line+kh*.40f,3*dp,
                 hit?0xffe0d6ff:0xff243854);
-            rounded(c,x-kw*.24f,line+kh*.53f,x+kw*.24f,line+kh*.62f,2*dp,
+            rounded(c,x-kw*.24f,line+kh*.51f,x+kw*.24f,line+kh*.59f,2*dp,
                 hit?0xffaa9bed:0xff0c1525);
         }
         // A thin illuminated judgment line stays separate from the keyboard.
