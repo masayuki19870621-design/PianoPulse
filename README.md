@@ -1,20 +1,41 @@
-# PianoPulse
+# PianoPulse 🎹
 
-Android向けのオフライン・ピアノリズムゲーム。白鍵と黒鍵を合わせた12鍵で、落ちてくるノーツに合わせて演奏します。以前のリズムゲームのファイルや素材に依存しません。
+ピアノの鍵盤を使った独立Androidリズムゲーム。
 
-- 3曲を収録。きらきら星、よろこびの歌、黒鍵・和音入りのオリジナル譜面 Neon Keys
-- フリー演奏、採点、コンボ、曲ごとの自己ベスト、判定タイミング調整
-- 一時停止と再開。広告、通信、アカウントは不要
-- 初版は収録曲で遊ぶ構成。音源・動画の取り込みには非対応
+## v1.1.0：取り込み・音階解析（試作）
 
-## Build
+端末の音声ファイル（MP3, WAV, M4A等）や音声入り動画ファイル（MP4等）を読み込み、**リズムの位置と主な音の高さ**を端末内で解析し、降ってくるピアノ鍵盤のノーツに変換します。
 
-JDK 17以上、Python 3、zip、Android SDK Platform 35、Android Build Tools 35.0.0が必要です。
+- ファイルから自動譜面生成（Androidファイル選択画面）
+- MediaExtractor / MediaCodecで動画内の音声トラックを解析
+- 短時間FFTで音高（推定MIDIノート C3〜B5）と音の立ち上がりを抽出
+- 音階を12鍵（C4〜B4、白鍵＋黒鍵）へオクターブ変換
+- 元の曲を再生しながらタイミングに合わせて鍵盤を叩く
+- 判定 PERFECT / GREAT / GOOD、コンボ、自己ベスト
+- 既存の3曲「きらきら星」「よろこびの歌」「Neon Keys」とフリー演奏は継続
+- すべてローカル処理。ネットワーク接続・アップロードなし
+
+**精度の限界:** この版は「主な音高を1音ずつ」推定する簡易音声解析です。多重楽器、ドラム、和音の同時演奏、ボーカルを含む曲の完全な採譜はできず、音程やタイミングに誤りが出ることがあります。画面録画は音声を利用しますが、背景動画表示は未実装です。音声なし動画、DRM保護、端末非対応のコーデックは読み込めません。ファイルは最大512MB、解析対象の先頭12分までです。
+
+## ビルド
+
+JDK 17、Python 3、zip、Android SDK Platform 35 / Build Tools 35.0.0 が必要です。
 
 ```sh
-./test.sh
-ANDROID_HOME=/path/to/android-sdk ./build.sh
+bash test.sh
+ANDROID_HOME=/path/to/android-sdk bash build.sh
 ```
 
-出力: `build/PianoPulse-v1.0.0.apk`（Android 6.0以上）。ピアノ音源はビルド時に合成します。
-個人向けの確認APKはテスト用鍵で署名します。ローカルで同じ鍵を保持すれば次回も更新インストールできます。配布用の署名鍵を利用する場合は、`PIANOPULSE_KEYSTORE`、`PIANOPULSE_STOREPASS`、`PIANOPULSE_KEYPASS` を設定してください（鍵の別名: pianopulse）。秘密鍵はリポジトリに含めません。
+出力: `build/PianoPulse-v1.1.0.apk`（Android 6.0以上）。
+GitHub Actionsの「Build PianoPulse APK」でもテストとAPKビルドが行われ、APKがartifactとして添付されます。
+
+注意: APKはテスト用署名です。署名鍵を毎回生成すると既存版に上書きインストールできないため、その場合は旧版のデータをバックアップ後にアンインストールしてからインストールしてください。正式な固定署名鍵はGitHub Secrets等の安全な方法で別途管理が必要です。
+
+## ソース構成
+
+- `app/src/main/java/jp/pianopulse/MainActivity.java` — UI、ファイル選択・コピー、解析のバックグラウンド実行、再生同期
+- `app/src/main/java/jp/pianopulse/AudioPitchAnalyzer.java` — 音声デコード・FFT・音高/リズム検出
+- `app/src/main/java/jp/pianopulse/Chart.java` — プリセット譜面・自動生成譜面・判定
+- `tests/ChartTest.java` — 譜面・採点・鍵盤マッピングの回帰テスト
+
+Rhythm Flowの非公開ソースを公開リポジトリへ移植せず、PianoPulse用の独立コードとして実装しています。
