@@ -158,7 +158,7 @@ final class AudioPitchAnalyzer {
                 amplitudes[i]=frames.get(i).rms;
             }
             float[] envelope=WaveformEnvelope.fromRms(
-                times,amplitudes,durationMs,WaveformEnvelope.BINS);
+                times,amplitudes,durationMs,Math.max(512,Math.min(WaveformEnvelope.BINS,\n                    (int)((durationMs+19)/20))));
             return new Result(notes,durationMs,bpm,envelope);
         }
     }
