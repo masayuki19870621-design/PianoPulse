@@ -29,6 +29,14 @@ final class PlaybackTimeline {
         return Math.max(0,sampledChartTimeMs+delta);
     }
 
+    /**
+     * Let the result screen appear after the media ends. The audio clock
+     * freezes on its last PCM frame after MediaPlayer onCompletion.
+     */
+    static long completedTime(long chartTimeAtCompletionMs,long sinceCompletionMs){
+        return Math.max(0,chartTimeAtCompletionMs) + Math.max(0,sinceCompletionMs);
+    }
+
     static long mediaSeek(long pausedChartTimeMs,long leadInMs) {
         return Math.max(0,pausedChartTimeMs-leadInMs);
     }
