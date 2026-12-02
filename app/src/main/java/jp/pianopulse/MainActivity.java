@@ -31,6 +31,7 @@ public final class MainActivity extends Activity {
     private java.util.List<Chart.DetectedPitch> importedPitches;
     private long importedDuration;
     private int importedBpm=120;
+    private float[] importedWaveform;
     private String importedHash="";
     private EditableChart[] importedEdits=new EditableChart[3];
     private MediaPlayer soundtrack;
@@ -146,6 +147,7 @@ public final class MainActivity extends Activity {
                     importedPitches=analyzed.pitches;
                     importedDuration=analyzed.durationMs;
                     importedBpm=analyzed.bpm;
+                    importedWaveform=analyzed.waveform;
                     importedHash=mediaHash;
                     importedEdits=new EditableChart[3];
                     chooseImportedDifficulty();
@@ -215,7 +217,7 @@ public final class MainActivity extends Activity {
             return;
         }
         new ChartEditorUi(this,chart,ImportedChartBuilder.NAMES[difficulty],
-            ()->saveEdits(difficulty),
+            importedWaveform,()->saveEdits(difficulty),
             ()->playEdited(difficulty),
             ()->showPreview(difficulty),
             ()->new AlertDialog.Builder(this).setTitle("編集内容を破棄")
@@ -224,7 +226,7 @@ public final class MainActivity extends Activity {
                     resetEdits(difficulty);showPreview(difficulty);
                 })
                 .setNegativeButton("キャンセル",(d,w)->showEditor(difficulty))
-                .show()).showPage(0);
+.show()).showChooser();
     }
     private void showPreview(int difficulty){
         EditableChart chart=getEdits(difficulty);
