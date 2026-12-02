@@ -127,24 +127,65 @@ final class StageRenderer {
         if(chart==null)return;
         c.save();c.clipRect(margin,top,w-margin,line+dp);
         for(Chart.Note n:chart.notes){
-            if(n.verdict!=0 || n.at<t-Chart.WINDOW || n.at>t+lead)continue;
-            float progress=(float)(1.0-(n.at-t)/(double)lead);
-            float y=top+height*progress;
-            float scale=.81f+.19f*progress;
+            if(n.verdict!=0)continue;
+            if(n.at>t+lead)continue;
+            if(n.type==Chart.Note.TAP && n.at<t-Chart.WINDOW)continue;
+            if(n.type!=Chart.Note.TAP && !n.started && n.at<t-Chart.WINDOW)continue;
+            if(n.type!=Chart.Note.TAP && n.until<t-Chart.WINDOW)continue;
+            float headProgress=(float)(1.0-(n.at-t)/(double)lead);
+            float y=top+height*headProgress;
+            float scale=.81f+.19f*Math.max(0,Math.min(1,headProgress));
             float x=w*.5f+(center(n.key,margin,kw)-w*.5f)*scale;
             boolean isBlack=black(n.key);
             float half=kw*(isBlack?.23f:.34f)*scale;
-            float thick=Math.max(4*dp,Math.min(12*dp,kw*.31f))*(.70f+.30f*progress);
+            float thick=Math.max(4*dp,Math.min(12*dp,kw*.31f))*(.70f+.30f*scale);
+            if(n.type!=Chart.Note.TAP){
+                // Tail remains visible until the actual end. It is never tied to
+                // the TAP expiry time or to pointer movement state.
+                float tailProgress=(float)(1.0-(n.until-t)/(double)lead);
+                float tailY=top+height*tailProgress;
+                float near=Math.max(top,Math.min(line,y));
+                float far=Math.max(top,Math.min(line,tailY));
+                if(n.started)near=line;
+                if(n.type==Chart.Note.HOLD){
+                    rounded(c,x-half*.86f,far,x+half*.86f,near,
+                        Math.max(3*dp,half*.30f),n.started?0x9977f1df:0x8894d7cc);
+                    rounded(c,x-half*.32f,far,x+half*.32f,near,dp,
+                        n.started?0xaaa6ffec:0x44eeffff);
+                }else{
+                    // A fixed arrow-like connection from start key to target key.
+                    float targetScale=.81f+.19f*Math.max(0,Math.min(1,tailProgress));
+                    float targetX=w*.5f+(center(n.targetKey,margin,kw)-w*.5f)*targetScale;
+                    solid(n.reached?0xffa1f4dd:0xffbbaef3);
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(Math.max(5*dp,kw*.17f)*scale);
+                    p.setStrokeCap(Paint.Cap.ROUND);
+                    c.drawLine(x,near,targetX,far,p);
+                    p.setStyle(Paint.Style.FILL);
+                    solid(n.reached?0xffd4fff5:0xffede5ff);
+                    c.drawCircle(targetX,far,Math.max(3*dp,half*.37f),p);
+                }
+                if(y>top-12*dp && y<line+18*dp){
+                    solid(n.type==Chart.Note.HOLD?MINT:LAVENDER);
+                    p.setTextAlign(Paint.Align.CENTER);
+                    p.setTypeface(labels);
+                    p.setTextSize(Math.max(8*dp,kw*.19f));
+                    c.drawText(n.type==Chart.Note.HOLD?"HOLD":"SLIDE",x,
+                        Math.max(top+8*dp,Math.min(line-4*dp,y-10*dp)),p);
+                }
+            }
+            if(y<top-thick || y>line+thick)continue;
             if(effects>0){
                 float spread=(2+effects*2)*dp*scale;
                 rounded(c,x-half-spread,y-thick-spread,
                     x+half+spread,y+spread,thick*.68f,
                     isBlack?0x337f7ade:0x3362d9d2);
             }
-            int base=isBlack?LAVENDER:LIGHT;
+            int base=n.type==Chart.Note.HOLD?MINT:
+                n.type==Chart.Note.SLIDE?LAVENDER:(isBlack?LAVENDER:LIGHT);
             rounded(c,x-half,y-thick*.64f,x+half,y+thick*.12f,thick*.26f,base);
             rounded(c,x-half+dp,y-thick*.64f,x+half-dp,y-thick*.45f,dp,
-                isBlack?0xffe9dcff:0xffffffff);
+                0xfff3fcff);
             rounded(c,x-half,y+thick*.08f,x+half,y+thick*.30f,dp,
                 isBlack?0x996f5e9d:0x9968c9c2);
         }
