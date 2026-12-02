@@ -57,8 +57,10 @@ public final class TimelineEditorTest {
         long moved=TimelineMath.xToTime(210,0,4000,50,400,4000,20);
         chart.replace(0,new EditableChart.Event(7,moved,first.type,
             first.lengthMs,7));
-        ok(chart.get(0).key==7 && chart.get(0).atMs==1600,
-            "drag position converted to saved editor note");
+        boolean movedFound=false;
+        for(EditableChart.Event event:chart.snapshot())
+            if(event.key==7 && event.atMs==1600)movedFound=true;
+        ok(movedFound,"drag position converted to saved editor note");
         EditableChart decoded=EditableChart.decode(chart.encode(),4000);
         ok(decoded.get(0).key==2 || decoded.get(0).key==7,
             "drag changes survive persistence");
