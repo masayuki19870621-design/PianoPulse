@@ -6,6 +6,7 @@ import android.content.DialogInterface;
 import android.text.InputType;
 import android.view.View;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -25,13 +26,15 @@ final class ChartEditorUi {
     private final Activity activity;
     private final EditableChart chart;
     private final String difficulty;
+    private final float[] waveform;
     private final Runnable onSave,onPlay,onBack,onReset;
 
-    ChartEditorUi(Activity activity,EditableChart chart,String difficulty,
+    ChartEditorUi(Activity activity,EditableChart chart,String difficulty,float[] waveform,
                   Runnable onSave,Runnable onPlay,Runnable onBack,Runnable onReset) {
         this.activity=activity;
         this.chart=chart;
         this.difficulty=difficulty;
+        this.waveform=waveform;
         this.onSave=onSave;
         this.onPlay=onPlay;
         this.onBack=onBack;
@@ -46,6 +49,65 @@ final class ChartEditorUi {
         if(n.type==Chart.Note.SLIDE)text+=" → "+Chart.NAMES[n.targetKey];
         return text;
     }
+    void showChooser(){
+        new AlertDialog.Builder(activity).setTitle("譜面を編集 / "+difficulty)
+            .setItems(new String[]{"波形タイムラインで直接移動","一覧で数値・種類・長さを編集"},
+                (dialog,index)->{
+                    if(index==0)showTimeline();
+                    else showPage(0);
+                })
+            .setNegativeButton("プレビューへ",(dialog,index)->onBack.run())
+            .show();
+    }
+    private Button control(String label,Runnable action){
+        Button button=new Button(activity);
+        button.setText(label);
+        button.setTextSize(12);
+        button.setAllCaps(false);
+        button.setOnClickListener(view->action.run());
+        return button;
+    }
+    void showTimeline(){
+        LinearLayout outer=new LinearLayout(activity);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setPadding(px(8),px(3),px(8),0);
+        TextView help=new TextView(activity);
+        help.setText("音符を長押しせず、そのまま左右に動かすと時刻、上下に動かすと音階を変更できます。");
+        help.setTextSize(12);
+        outer.addView(help);
+        TextView info=new TextView(activity);
+        info.setTextSize(12);
+        info.setPadding(px(4),px(4),0,px(4));
+        final WaveformTimelineView view=new WaveformTimelineView(activity,chart,waveform,
+            new WaveformTimelineView.OnChange(){
+                @Override public void onSaved(){onSave.run();}
+                @Override public void onSelected(String label){info.setText(label);}
+            });
+        LinearLayout actions=new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.addView(control("◀",()->view.shift(-1)),
+            new LinearLayout.LayoutParams(0,px(44),1));
+        actions.addView(control("▶",()->view.shift(1)),
+            new LinearLayout.LayoutParams(0,px(44),1));
+        actions.addView(control("＋拡大",()->view.zoom(true)),
+            new LinearLayout.LayoutParams(0,px(44),2));
+        actions.addView(control("－縮小",()->view.zoom(false)),
+            new LinearLayout.LayoutParams(0,px(44),2));
+        outer.addView(actions);
+        int screen=activity.getResources().getDisplayMetrics().heightPixels;
+        int height=Math.max(px(230),Math.min(px(415),(int)(screen*.48f)));
+        outer.addView(view,new LinearLayout.LayoutParams(-1,height));
+        outer.addView(info);
+        new AlertDialog.Builder(activity)
+            .setTitle("波形編集 / "+difficulty)
+            .setView(outer)
+            .setPositiveButton("この譜面で演奏",(d,w)->onPlay.run())
+            .setNeutralButton("一覧編集",(d,w)->showPage(0))
+            .setNegativeButton("プレビュー",(d,w)->onBack.run())
+            .show();
+        view.announceViewport();
+    }
+
     void showPage(int requestedPage){
         if(chart.count()<=0){onBack.run();return;}
         int maxPage=(chart.count()-1)/PAGE_SIZE;
