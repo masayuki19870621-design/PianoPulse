@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+: "${SDK:?Set ANDROID_HOME to Android SDK (platform 35 and build tools 35.0.0)}"
+TOOLS="$SDK/build-tools/35.0.0"
+PLATFORM="$SDK/platforms/android-35/android.jar"
+OUT="$PWD/build"
+mkdir -p "$OUT/classes" "$OUT/dex"
+mkdir -p app/src/main/assets
+python3 tests/generate-tones.py
+"$TOOLS/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
+"$TOOLS/aapt2" link -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml \
+  --version-code 1 --version-name 1.0.0 -A app/src/main/assets -0 wav \
+  -o "$OUT/unsigned.apk" "$OUT/res.zip"
+javac --release 8 -encoding UTF-8 -cp "$PLATFORM" -d "$OUT/classes" app/src/main/java/jp/pianopulse/*.java
+jar cf "$OUT/classes.jar" -C "$OUT/classes" .
+"$TOOLS/d8" --lib "$PLATFORM" --min-api 23 --output "$OUT/dex" "$OUT/classes.jar"
+(cd "$OUT/dex"; zip -q -j "$OUT/unsigned.apk" classes.dex)
+"$TOOLS/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
+KEY=${PIANOPULSE_KEYSTORE:-"$OUT/pianopulse-test.jks"}
+if [[ ! -f "$KEY" ]]; then
+  if [[ -n "${PIANOPULSE_KEYSTORE:-}" ]]; then echo "Keystore does not exist" >&2; exit 2; fi
+  keytool -genkeypair -keystore "$KEY" -alias pianopulse -storepass android -keypass android \
+    -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=PianoPulse Test' >/dev/null 2>&1
+fi
+"$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias pianopulse \
+  --ks-pass "pass:${PIANOPULSE_STOREPASS:-android}" --key-pass "pass:${PIANOPULSE_KEYPASS:-android}" \
+  --out "$OUT/PianoPulse-v1.0.0.apk" "$OUT/aligned.apk"
+"$TOOLS/apksigner" verify "$OUT/PianoPulse-v1.0.0.apk"
