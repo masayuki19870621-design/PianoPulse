@@ -40,7 +40,7 @@ final class Chart {
     final long end;
     private int cursor;
     private final List<Note> activeGestures=new ArrayList<>();
-    int perfect, great, good, missed, combo, bestCombo;
+    int perfect, great, good, missed, combo, bestCombo, latestVerdict;
 
     Chart(int song) {
         beat = 60000 / new int[]{96,112,132}[song];
@@ -94,7 +94,7 @@ final class Chart {
 
     private void result(Note n,int quality){
         if(n.verdict!=0)return;
-        n.verdict=quality;
+        n.verdict=quality;latestVerdict=quality;
         if(quality==1)perfect++;
         else if(quality==2)great++;
         else if(quality==3)good++;
