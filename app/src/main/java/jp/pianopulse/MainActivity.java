@@ -257,9 +257,9 @@ public final class MainActivity extends Activity {
             labels[i]=ImportedChartBuilder.NAMES[i]+"  /  "+count+" ノーツ"+
                 (hasSavedEdits(i)?"（編集済み）":"");
         }
-        new AlertDialog.Builder(this).setTitle("自動譜面の難易度を選択")
-            .setMessage(importedTitle+"\n推定BPM "+importedBpm+
-                " / 和音や音の長さは推定値です。")
+        // Android AlertDialog does not reliably display setItems when a
+        // message is also set. Show only the list and details in preview.
+        new AlertDialog.Builder(this).setTitle("難易度を選択 / "+importedTitle)
             .setItems(labels,(dialog,which)->showPreview(which))
             .setNegativeButton("戻る",null).show();
     }
