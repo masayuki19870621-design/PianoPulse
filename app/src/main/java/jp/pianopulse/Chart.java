@@ -103,6 +103,22 @@ final class Chart {
         end=Math.max(LEAD+durationMs+500,last+700);
     }
 
+    /** Create a fresh playable chart from stored user edits (never share verdict state). */
+    Chart(EditableChart edited){
+        if(edited==null || edited.count()==0)
+            throw new IllegalArgumentException("編集済み譜面にノーツがありません。");
+        beat=500;
+        long last=0;
+        for(EditableChart.Event event:edited.snapshot()){
+            Note n=new Note(event.key,LEAD+event.atMs,event.type,
+                LEAD+event.atMs+event.lengthMs,event.targetKey);
+            notes.add(n);
+            last=Math.max(last,n.until);
+        }
+        notes.sort((a,b)->Long.compare(a.at,b.at));
+        end=Math.max(LEAD+edited.duration()+500,last+700);
+    }
+
     private void result(Note n,int quality){
         if(n.verdict!=0)return;
         n.verdict=quality;latestVerdict=quality;
