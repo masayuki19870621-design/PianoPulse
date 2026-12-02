@@ -18,6 +18,10 @@ final class Chart {
         int verdict; // 0 unjudged, 1 perfect, 2 great, 3 good, 4 miss
         Note(int key, long at) { this.key = key; this.at = at; }
     }
+    static final class DetectedPitch {
+        final int midi; final long atMs;
+        DetectedPitch(int midi,long atMs) {this.midi=midi;this.atMs=atMs;}
+    }
     final List<Note> notes = new ArrayList<>();
     final int beat;
     final long end;
@@ -52,6 +56,18 @@ final class Chart {
             i++;
         }
         end = notes.get(notes.size()-1).at + Math.max(650, beat);
+    }
+
+    /** Creates a playable chart from estimated pitches in imported audio/video. */
+    Chart(List<DetectedPitch> imported, long durationMs) {
+        beat=500; // visual fallback; imported note times use actual milliseconds
+        for(DetectedPitch d:imported) {
+            if(d.midi<0 || d.atMs<0 || d.atMs>durationMs+1000)continue;
+            notes.add(new Note(Math.floorMod(d.midi,12),LEAD+d.atMs));
+        }
+        notes.sort((a,b)->Long.compare(a.at,b.at));
+        if(notes.isEmpty())throw new IllegalArgumentException("有効なノーツがありません。");
+        end=Math.max(LEAD+durationMs+500,notes.get(notes.size()-1).at+700);
     }
 
     int advance(long now) {
