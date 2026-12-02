@@ -31,7 +31,8 @@ public final class MainActivity extends Activity {
     private long importedDuration;
     private MediaPlayer soundtrack;
     private boolean soundtrackStarted;
-    private boolean soundtrackFailed;
+    private boolean soundtrackFailed, soundtrackCompleted;
+    private long completionChartTime, completionUptime;
     private boolean videoTrack, videoFrameReady;
     private TextureView videoTexture;
     private int videoWidth,videoHeight;
@@ -155,6 +156,7 @@ public final class MainActivity extends Activity {
             soundtrack.release();soundtrack=null;
         }
         soundtrackStarted=false;soundtrackFailed=false;
+        soundtrackCompleted=false;completionChartTime=0;completionUptime=0;
         videoTrack=false;videoFrameReady=false;
         videoWidth=0;videoHeight=0;
         if(videoTexture!=null)videoTexture.setVisibility(View.GONE);
@@ -178,6 +180,12 @@ public final class MainActivity extends Activity {
             });
             soundtrack.setOnVideoSizeChangedListener((mp,width,height)->{
                 videoWidth=width;videoHeight=height;fitVideoToScreen();
+            });
+            soundtrack.setOnCompletionListener(mp->{
+                soundtrackCompleted=true;
+                completionUptime=SystemClock.uptimeMillis();
+                completionChartTime=Chart.LEAD+Math.max(0,mp.getCurrentPosition());
+                if(game!=null)game.invalidate();
             });
             soundtrack.setOnErrorListener((mp,what,extra)->{
                 soundtrackFailed=true;videoFrameReady=false;
@@ -331,6 +339,7 @@ public final class MainActivity extends Activity {
             clear();start=SystemClock.uptimeMillis()-frozen;mode=1;
             if(song==3 && soundtrack!=null && soundtrackStarted && !soundtrackFailed){
                 try{
+                    soundtrackCompleted=false;
                     soundtrack.seekTo((int)PlaybackTimeline.mediaSeek(frozen,Chart.LEAD));
                     soundtrack.start();
                 }catch(Exception error){
@@ -340,8 +349,13 @@ public final class MainActivity extends Activity {
             invalidate();
         }
         long now(){
-            long elapsed=SystemClock.uptimeMillis()-start;
+            long uptime=SystemClock.uptimeMillis();
+            long elapsed=uptime-start;
             if(song==3 && soundtrackStarted && !soundtrackFailed && soundtrack!=null){
+                if(soundtrackCompleted){
+                    return PlaybackTimeline.completedTime(completionChartTime,
+                        uptime-completionUptime);
+                }
                 try{return PlaybackTimeline.chartTime(elapsed,true,
                     soundtrack.getCurrentPosition(),Chart.LEAD);}
                 catch(Exception ignored){soundtrackFailed=true;videoFrameReady=false;}
