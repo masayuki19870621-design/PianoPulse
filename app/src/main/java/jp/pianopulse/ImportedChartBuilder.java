@@ -29,7 +29,7 @@ final class ImportedChartBuilder {
         final int maxChord=difficulty==EASY?1:difficulty==NORMAL?2:3;
         ArrayList<Chart.Note> out=new ArrayList<>();
         long lastGroup=-10000L;
-        int lastKey=-1,groupCount=0;
+        int groupCount=0;
         for(Chart.DetectedPitch event:events) {
             if(event.midi<0 || event.atMs<0 || event.atMs>=duration+200
                 || event.confidence<threshold)continue;
@@ -39,7 +39,8 @@ final class ImportedChartBuilder {
             if(at-lastGroup>=minGap) {
                 lastGroup=at;
                 groupCount=0;
-            } else if(difficulty==EASY || groupCount>=maxChord) {
+            } else if(difficulty==EASY || groupCount>=maxChord
+                    || at-lastGroup>55) {
                 continue;
             }
             boolean sameKey=false;
@@ -49,8 +50,6 @@ final class ImportedChartBuilder {
                 if(previous.key==key){sameKey=true;break;}
             }
             if(sameKey)continue;
-            // Reject unplayable fast leaps on EASY. Never reject a song's only note.
-            if(difficulty==EASY && key==lastKey && at-lastGroup<minGap*2)continue;
             long maxEnd=Math.min(Chart.LEAD+duration,at+Math.max(80,event.durationMs));
             long heldDuration=maxEnd-at;
             boolean hold=difficulty!=EASY && event.confidence>=.48 &&
@@ -68,7 +67,7 @@ final class ImportedChartBuilder {
             }
             out.add(hold?new Chart.Note(key,at,Chart.Note.HOLD,maxEnd,key):
                 new Chart.Note(key,at));
-            lastKey=key;groupCount++;
+            groupCount++;
         }
         return out;
     }
