@@ -7,6 +7,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.OpenableColumns;
 import android.widget.Toast;
+import android.widget.FrameLayout;
 import android.app.ProgressDialog;
 import android.app.AlertDialog;
 import java.io.*;
@@ -30,7 +31,51 @@ public final class MainActivity extends Activity {
     private long importedDuration;
     private MediaPlayer soundtrack;
     private boolean soundtrackStarted;
+    private boolean soundtrackFailed;
+    private boolean videoTrack, videoFrameReady;
+    private TextureView videoTexture;
+    private int videoWidth,videoHeight;
     private PulseView game;
+
+    private boolean containsVideo(File file) {
+        MediaExtractor extractor=new MediaExtractor();
+        try{
+            extractor.setDataSource(file.getAbsolutePath());
+            for(int i=0;i<extractor.getTrackCount();i++){
+                String mime=extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
+                if(mime!=null && mime.startsWith("video/"))return true;
+            }
+        }catch(Exception ignored){
+            // Audio-only fallback, not an import failure.
+        }finally{extractor.release();}
+        return false;
+    }
+    private void videoSurface(){
+        if(!videoTrack || game==null || !game.videoEnabled
+            || soundtrack==null || videoTexture==null || !videoTexture.isAvailable())return;
+        Surface surface=new Surface(videoTexture.getSurfaceTexture());
+        try{soundtrack.setSurface(surface);}
+        catch(Exception ignored){videoFrameReady=false;}
+        finally{surface.release();}
+        fitVideoToScreen();
+    }
+    private void fitVideoToScreen(){
+        if(videoTexture==null || videoWidth<=0 || videoHeight<=0)return;
+        float w=videoTexture.getWidth(),h=videoTexture.getHeight();
+        if(w<=0 || h<=0)return;
+        float videoAspect=videoWidth/(float)videoHeight, viewAspect=w/h;
+        float sx=1f,sy=1f;
+        if(videoAspect>viewAspect)sx=videoAspect/viewAspect;
+        else sy=viewAspect/videoAspect;
+        Matrix crop=new Matrix();
+        crop.setScale(sx,sy,w/2f,h/2f);
+        videoTexture.setTransform(crop);
+    }
+    private boolean usingVideoFrame(){
+        return PlaybackTimeline.useVideo(game!=null && game.song==3,
+            game!=null && game.videoEnabled,videoTrack,
+            videoTexture!=null && videoTexture.isAvailable(),videoFrameReady);
+    }
 
     /** Accept Android audio and video containers; copy to a private, seekable local file. */
     private void pickSongFile() {
@@ -109,7 +154,11 @@ public final class MainActivity extends Activity {
             try{soundtrack.stop();}catch(Exception ignored){}
             soundtrack.release();soundtrack=null;
         }
-        soundtrackStarted=false;
+        soundtrackStarted=false;soundtrackFailed=false;
+        videoTrack=false;videoFrameReady=false;
+        videoWidth=0;videoHeight=0;
+        if(videoTexture!=null)videoTexture.setVisibility(View.GONE);
+        if(game!=null)game.invalidate();
     }
     private boolean prepareSoundtrack() {
         closeSoundtrack();
@@ -119,7 +168,31 @@ public final class MainActivity extends Activity {
             soundtrack.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             soundtrack.setDataSource(importedFile.getAbsolutePath());
+            soundtrack.setOnInfoListener((mp,what,extra)->{
+                if(what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){
+                    videoFrameReady=true;
+                    if(game!=null)game.invalidate();
+                    return true;
+                }
+                return false;
+            });
+            soundtrack.setOnVideoSizeChangedListener((mp,width,height)->{
+                videoWidth=width;videoHeight=height;fitVideoToScreen();
+            });
+            soundtrack.setOnErrorListener((mp,what,extra)->{
+                soundtrackFailed=true;videoFrameReady=false;
+                if(game!=null)game.invalidate();
+                Toast.makeText(this,"メディアの再生に失敗しました。背景は静止画に切り替えます。",
+                    Toast.LENGTH_LONG).show();
+                return true;
+            });
             soundtrack.prepare();
+            soundtrackFailed=false;
+            videoTrack=game!=null && game.videoEnabled && containsVideo(importedFile);
+            if(videoTexture!=null){
+                videoTexture.setVisibility(videoTrack?View.VISIBLE:View.GONE);
+                if(videoTrack)videoTexture.post(this::videoSurface);
+            }
             return true;
         }catch(Exception error){
             closeSoundtrack();
@@ -130,8 +203,32 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
-        game = new PulseView();
-        setContentView(game);
+        FrameLayout layers=new FrameLayout(this);
+        videoTexture=new TextureView(this);
+        videoTexture.setVisibility(View.GONE);
+        videoTexture.setSurfaceTextureListener(new TextureView.SurfaceTextureListener(){
+            @Override public void onSurfaceTextureAvailable(SurfaceTexture st,int width,int height){
+                videoSurface();
+            }
+            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture st,int width,int height){
+                fitVideoToScreen();
+            }
+            @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture st){
+                videoFrameReady=false;
+                if(soundtrack!=null){
+                    try{soundtrack.setSurface(null);}catch(Exception ignored){}
+                }
+                if(game!=null)game.invalidate();
+                return true;
+            }
+            @Override public void onSurfaceTextureUpdated(SurfaceTexture st){}
+        });
+        layers.addView(videoTexture,new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,FrameLayout.LayoutParams.MATCH_PARENT));
+        game=new PulseView();
+        layers.addView(game,new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,FrameLayout.LayoutParams.MATCH_PARENT));
+        setContentView(layers);
     }
     @Override protected void onPause() { if (game!=null) game.pause(); super.onPause(); }
     @Override protected void onDestroy() {
@@ -154,6 +251,7 @@ public final class MainActivity extends Activity {
         final RectF practice = new RectF(), pauseButton = new RectF(), primary = new RectF(),
             secondary = new RectF(), offsetMinus = new RectF(), offsetPlus = new RectF();
         final RectF settingsButton=new RectF(), settingsBack=new RectF();
+        final RectF videoMinus=new RectF(),videoPlus=new RectF();
         final RectF speedMinus=new RectF(), speedPlus=new RectF(),
             effectMinus=new RectF(),effectPlus=new RectF(),
             dimMinus=new RectF(),dimPlus=new RectF();
@@ -170,6 +268,7 @@ public final class MainActivity extends Activity {
         int mode; // 0 menu, 1 play, 2 practice, 3 result, 4 paused, 5 settings
         int song, offset, nextBeat;
         int visualSpeed, effects, backgroundDim;
+        boolean videoEnabled;
         long start, frozen, feedbackAt;
         float w,h,x0,y0,margin,fieldTop,line,keysBottom;
         int feedback;
@@ -195,6 +294,7 @@ public final class MainActivity extends Activity {
             visualSpeed=StageSettings.speed(prefs.getInt("visualSpeed",100));
             effects=StageSettings.effect(prefs.getInt("effects",2));
             backgroundDim=StageSettings.dim(prefs.getInt("backgroundDim",40));
+            videoEnabled=prefs.getBoolean("videoBackground",true);
             setOnApplyWindowInsetsListener((view,insets) -> {
                 if(android.os.Build.VERSION.SDK_INT >= 30) {
                     android.graphics.Insets v=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -229,13 +329,33 @@ public final class MainActivity extends Activity {
         } else if(mode==2){clear();silence();invalidate();} }
         void resume() {
             clear();start=SystemClock.uptimeMillis()-frozen;mode=1;
-            if(song==3 && soundtrack!=null && soundtrackStarted){
-                soundtrack.seekTo((int)Math.max(0,frozen-Chart.LEAD));
-                soundtrack.start();
+            if(song==3 && soundtrack!=null && soundtrackStarted && !soundtrackFailed){
+                try{
+                    soundtrack.seekTo((int)PlaybackTimeline.mediaSeek(frozen,Chart.LEAD));
+                    soundtrack.start();
+                }catch(Exception error){
+                    soundtrackFailed=true;videoFrameReady=false;
+                }
             }
             invalidate();
         }
-        long now(){return SystemClock.uptimeMillis()-start;}
+        long now(){
+            long elapsed=SystemClock.uptimeMillis()-start;
+            if(song==3 && soundtrackStarted && !soundtrackFailed && soundtrack!=null){
+                try{return PlaybackTimeline.chartTime(elapsed,true,
+                    soundtrack.getCurrentPosition(),Chart.LEAD);}
+                catch(Exception ignored){soundtrackFailed=true;videoFrameReady=false;}
+            }
+            return PlaybackTimeline.chartTime(elapsed,false,0,Chart.LEAD);
+        }
+        long inputTime(MotionEvent event){
+            if(song==3 && soundtrackStarted && !soundtrackFailed){
+                long sampledAt=SystemClock.uptimeMillis();
+                long timeline=now();
+                return PlaybackTimeline.inputTime(timeline,event.getEventTime(),sampledAt);
+            }
+            return event.getEventTime()-start;
+        }
         String songTitle(){return song==3?importedTitle:Chart.TITLES[song];}
         String bestKey(){return song==3?"best-import-"+importedTitle.hashCode()+"-"+(importedFile==null?0:importedFile.length()):"best"+song;}
         void beginImported() {
@@ -274,7 +394,8 @@ public final class MainActivity extends Activity {
         }
 
         @Override protected void onDraw(Canvas c) {
-            super.onDraw(c);c.drawColor(BG);
+            super.onDraw(c);
+            if(!usingVideoFrame())c.drawColor(BG);
             float available = getWidth()-getPaddingLeft()-getPaddingRight();
             h=getHeight()-getPaddingTop()-getPaddingBottom();
             dp=Math.min(density,h/420f);
@@ -288,15 +409,21 @@ public final class MainActivity extends Activity {
             else {
                 if(mode==1) {
                     long t=now();
+                    if(song==3 && soundtrack!=null && !soundtrackStarted
+                            && !soundtrackFailed && t>=Chart.LEAD){
+                        try{
+                            soundtrack.start();
+                            soundtrackStarted=true;
+                            t=now();
+                        }catch(Exception error){
+                            soundtrackFailed=true;videoFrameReady=false;
+                        }
+                    }
                     int judgedBefore=chart.perfect+chart.great+chart.good;
                     int missedNow=chart.advance(t-offset);
                     if(missedNow>0){feedback=4;feedbackAt=t;}
                     else if(chart.perfect+chart.great+chart.good>judgedBefore){
                         feedback=chart.latestVerdict;feedbackAt=t;
-                    }
-                    if(song==3 && soundtrack!=null && !soundtrackStarted && t>=Chart.LEAD) {
-                        try{soundtrack.start();soundtrackStarted=true;}
-                        catch(Exception ignored){}
                     }
                     if(t>=chart.end+Math.max(0,offset)){finish();c.restore();return;}
                     long scheduled=Chart.LEAD+nextBeat*(long)chart.beat;
@@ -358,12 +485,13 @@ public final class MainActivity extends Activity {
             stage.backdrop(c,w,h,0,58);
             left(c,"P I A N O P U L S E  /  S E T T I N G S",18*dp,h*.11f,11*dp,MINT);
             left(c,"演奏設定",18*dp,h*.18f,Math.min(30*dp,w*.085f),INK);
-            float top=h*.245f, gap=Math.min(h*.138f,75*dp);
+            float top=h*.235f, gap=Math.min(h*.125f,66*dp);
             settingRow(c,top,"ノーツ速度",visualSpeed+"%",speedMinus,speedPlus);
             String[] names={"なし","弱","標準","強"};
             settingRow(c,top+gap,"打鍵エフェクト",names[effects],effectMinus,effectPlus);
             settingRow(c,top+gap*2,"背景の暗さ",backgroundDim+"%",dimMinus,dimPlus);
             settingRow(c,top+gap*3,"判定補正",(offset>0?"+":"")+offset+" ms",offsetMinus,offsetPlus);
+            settingRow(c,top+gap*4,"動画背景",videoEnabled?"ON":"OFF",videoMinus,videoPlus);
             center(c,"ノーツ速度は見た目のみ変更・採点時刻はそのまま",h*.83f,11*dp,SUB);
             button(c,settingsBack,18*dp,h-57*dp,w-36*dp,44*dp,"曲選択へ戻る",true);
         }
@@ -373,7 +501,7 @@ public final class MainActivity extends Activity {
             line=h*.71f;
             keysBottom=h-11*dp;
             stage.draw(c,w,h,margin,fieldTop,line,keysBottom,dp,t,chart,active,flash,
-                visualSpeed,effects,backgroundDim,mode==2);
+                visualSpeed,effects,backgroundDim,mode==2,usingVideoFrame());
             left(c,mode==2?"フリー演奏":songTitle(),margin+3*dp,24*dp,15*dp,INK);
             if(mode!=2){
                 left(c,String.format(java.util.Locale.US,"%06d",chart.score()),
@@ -445,14 +573,14 @@ public final class MainActivity extends Activity {
             held.put(id,k);active[k]++;play(k,.86f,1f);
             flash[k]=SystemClock.uptimeMillis()+180;
             if(mode==1){
-                long t=event.getEventTime()-start;
+                long t=inputTime(event);
                 int hit=chart.press(id,k,t-offset);
                 if(hit>0){feedback=hit;feedbackAt=now();}
             }
             invalidate();
         }
         void moveTouches(MotionEvent event) {
-            long t=event.getEventTime()-start;
+            long t=inputTime(event);
             for(int j=0;j<event.getPointerCount();j++){
                 int id=event.getPointerId(j);
                 int old=held.get(id,-1);
@@ -477,7 +605,7 @@ public final class MainActivity extends Activity {
             if(position<0)return;
             int old=held.get(id,-1);
             if(mode==1){
-                int verdict=chart.release(id,event.getEventTime()-start-offset);
+                int verdict=chart.release(id,inputTime(event)-offset);
                 if(verdict>0){feedback=verdict;feedbackAt=now();}
             }
             if(old>=0)active[old]=Math.max(0,active[old]-1);
@@ -520,6 +648,10 @@ public final class MainActivity extends Activity {
                 } else if(offsetMinus.contains(x,y)||offsetPlus.contains(x,y)){
                     offset=StageSettings.offset(offset+(offsetPlus.contains(x,y)?10:-10));
                     prefs.edit().putInt("offset",offset).apply();invalidate();
+                } else if(videoMinus.contains(x,y)||videoPlus.contains(x,y)){
+                    videoEnabled=!videoEnabled;
+                    prefs.edit().putBoolean("videoBackground",videoEnabled).apply();
+                    invalidate();
                 }
             } else if(mode==3 || mode==4){
                 if(primary.contains(x,y)){if(mode==3){if(song==3)beginImported();else begin(song);}else resume();}
