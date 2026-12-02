@@ -79,7 +79,7 @@ public final class MainActivity extends Activity {
                         out.write(buffer,0,n);
                     }
                 }
-                AudioPitchAnalyzer.Result result=AudioPitchAnalyzer.analyze(staged);
+                AudioPitchAnalyzer.Result analyzed=AudioPitchAnalyzer.analyze(staged);
                 final File ready=staged;
                 runOnUiThread(()->{
                     dialog.dismiss();
@@ -87,9 +87,9 @@ public final class MainActivity extends Activity {
                     if(importedFile!=null && !importedFile.equals(ready))importedFile.delete();
                     importedFile=ready;
                     importedTitle=label;
-                    importedPitches=result.pitches;
-                    importedDuration=result.durationMs;
-                    Toast.makeText(this,"解析完了: "+result.pitches.size()+" ノーツ / BPM目安 "+result.bpm,Toast.LENGTH_LONG).show();
+                    importedPitches=analyzed.pitches;
+                    importedDuration=analyzed.durationMs;
+                    Toast.makeText(this,"解析完了: "+analyzed.pitches.size()+" ノーツ / BPM目安 "+analyzed.bpm,Toast.LENGTH_LONG).show();
                     game.beginImported();
                 });
             } catch(Exception error) {
