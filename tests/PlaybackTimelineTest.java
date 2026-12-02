@@ -14,6 +14,12 @@ public final class PlaybackTimelineTest {
         check(PlaybackTimeline.chartTime(5400,true,2300,lead)==lead+2300,
             "media position is the only synchronization clock");
         check(PlaybackTimeline.mediaSeek(lead+3000,lead)==3000,"resume seeks into audio");
+        check(PlaybackTimeline.completedTime(lead+10000,0)==lead+10000,
+            "completion starts at actual end frame");
+        check(PlaybackTimeline.completedTime(lead+10000,600)==lead+10600,
+            "result tail advances after player completes");
+        check(PlaybackTimeline.completedTime(lead+10000,-10)==lead+10000,
+            "negative completion time guarded");
         check(PlaybackTimeline.mediaSeek(lead-200,lead)==0,"pre-roll resume");
         check(PlaybackTimeline.inputTime(lead+1000,10020,10025)==lead+995,
             "input event time adjusted for batch delivery");
