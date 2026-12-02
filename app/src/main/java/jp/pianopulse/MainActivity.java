@@ -219,7 +219,11 @@ public final class MainActivity extends Activity {
         void menu() { closeSoundtrack();silence(); clear(); mode=0; invalidate(); }
         void back() { if(mode==1) pause(); else menu(); }
         void pause() { if(mode==1){
-            frozen=now();mode=4;clear();silence();
+            frozen=now();mode=4;
+            // A paused touch cannot be resumed reliably as the finger is lifted.
+            // Cancel active gestures explicitly instead of awarding phantom hits.
+            if(chart!=null)chart.cancelAll();
+            clear();silence();
             if(soundtrack!=null && soundtrack.isPlaying())soundtrack.pause();
             invalidate();
         } else if(mode==2){clear();silence();invalidate();} }
@@ -284,7 +288,12 @@ public final class MainActivity extends Activity {
             else {
                 if(mode==1) {
                     long t=now();
-                    if(chart.advance(t-offset)>0){feedback=4;feedbackAt=t;}
+                    int judgedBefore=chart.perfect+chart.great+chart.good;
+                    int missedNow=chart.advance(t-offset);
+                    if(missedNow>0){feedback=4;feedbackAt=t;}
+                    else if(chart.perfect+chart.great+chart.good>judgedBefore){
+                        feedback=chart.latestVerdict;feedbackAt=t;
+                    }
                     if(song==3 && soundtrack!=null && !soundtrackStarted && t>=Chart.LEAD) {
                         try{soundtrack.start();soundtrackStarted=true;}
                         catch(Exception ignored){}
@@ -383,8 +392,8 @@ public final class MainActivity extends Activity {
                 center(c,t<500?"READY":"鍵盤をタップ",
                     fieldTop+(line-fieldTop)*.46f,22*dp,INK);
             if(mode!=2 && t-feedbackAt<470){
-                String[] tags={"","PERFECT","GREAT","GOOD","MISS"};
-                int[] colors={INK,MINT,GOLD,INK,0xffff979d};
+                String[] tags={"","PERFECT","GREAT","GOOD","MISS","HOLD / SLIDE"};
+                int[] colors={INK,MINT,GOLD,INK,0xffff979d,MINT};
                 center(c,tags[feedback],fieldTop+(line-fieldTop)*.51f,22*dp,colors[feedback]);
             }
             if(mode==2)center(c,"C4  –  B4",fieldTop+(line-fieldTop)*.51f,23*dp,MINT);
@@ -418,29 +427,75 @@ public final class MainActivity extends Activity {
             button(c,secondary,x,y+173*dp,w-2*x,46*dp,"曲選択へ",false);
         }
 
+        private int keyFor(MotionEvent event,int index){
+            float x=event.getX(index)-x0,y=event.getY(index)-y0;
+            return Chart.keyAt(x-margin,w-2*margin,(y-line)/(keysBottom-line));
+        }
+        /** New pointer starts its own note; chord fingers never share ownership. */
         void playTouch(MotionEvent event,int i) {
             float x=event.getX(i)-x0,y=event.getY(i)-y0;
-            if(event.getActionMasked()==MotionEvent.ACTION_DOWN && pauseButton.contains(x,y)){ back(); requireNewTap=true; return; }
-            int k=Chart.keyAt(x-margin,w-2*margin,(y-line)/(keysBottom-line));
+            if(event.getActionMasked()==MotionEvent.ACTION_DOWN && pauseButton.contains(x,y)){
+                back();requireNewTap=true;return;
+            }
+            int k=keyFor(event,i);
             if(k<0)return;
-            int id=event.getPointerId(i);held.put(id,k);active[k]++;play(k,.86f,1f);
+            int id=event.getPointerId(i);
+            // Prevent a second down event from double-counting a single pointer.
+            if(held.indexOfKey(id)>=0)return;
+            held.put(id,k);active[k]++;play(k,.86f,1f);
             flash[k]=SystemClock.uptimeMillis()+180;
             if(mode==1){
                 long t=event.getEventTime()-start;
-                int hit=chart.hit(k,t-offset);
+                int hit=chart.press(id,k,t-offset);
                 if(hit>0){feedback=hit;feedbackAt=now();}
             }
             invalidate();
         }
-        @Override public boolean onTouchEvent(MotionEvent event) {
-            int action=event.getActionMasked(), i=event.getActionIndex();
-            if(action==MotionEvent.ACTION_CANCEL){clear();invalidate();return true;}
-            if(mode==1 || mode==2) {
-                if(action==MotionEvent.ACTION_DOWN || action==MotionEvent.ACTION_POINTER_DOWN) playTouch(event,i);
-                else if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_POINTER_UP) {
-                    int id=event.getPointerId(i),k=held.get(id,-1);
-                    if(k>=0){active[k]=Math.max(0,active[k]-1);held.delete(id);invalidate();}
+        void moveTouches(MotionEvent event) {
+            long t=event.getEventTime()-start;
+            for(int j=0;j<event.getPointerCount();j++){
+                int id=event.getPointerId(j);
+                int old=held.get(id,-1);
+                if(held.indexOfKey(id)<0)continue;
+                int next=keyFor(event,j);
+                // When the finger temporarily crosses a gap, do not MISS;
+                // the actual end state is checked by the gesture engine.
+                if(old==next)continue;
+                if(old>=0)active[old]=Math.max(0,active[old]-1);
+                held.put(id,next);
+                if(next>=0){
+                    active[next]++;
+                    play(next,.52f,1f);
+                    flash[next]=SystemClock.uptimeMillis()+150;
                 }
+                if(mode==1)chart.move(id,next,t-offset);
+            }
+            invalidate();
+        }
+        void releaseTouch(MotionEvent event,int i) {
+            int id=event.getPointerId(i),position=held.indexOfKey(id);
+            if(position<0)return;
+            int old=held.get(id,-1);
+            if(mode==1){
+                int verdict=chart.release(id,event.getEventTime()-start-offset);
+                if(verdict>0){feedback=verdict;feedbackAt=now();}
+            }
+            if(old>=0)active[old]=Math.max(0,active[old]-1);
+            held.delete(id);
+            invalidate();
+        }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            int action=event.getActionMasked(),i=event.getActionIndex();
+            if(action==MotionEvent.ACTION_CANCEL){
+                if(mode==1 && chart!=null)chart.cancelAll();
+                clear();invalidate();return true;
+            }
+            if(mode==1 || mode==2){
+                if(action==MotionEvent.ACTION_DOWN || action==MotionEvent.ACTION_POINTER_DOWN)
+                    playTouch(event,i);
+                else if(action==MotionEvent.ACTION_MOVE)moveTouches(event);
+                else if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_POINTER_UP)
+                    releaseTouch(event,i);
                 return true;
             }
             if(action==MotionEvent.ACTION_DOWN)requireNewTap=false;
