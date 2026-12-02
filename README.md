@@ -39,3 +39,11 @@ GitHub Actionsの「Build PianoPulse APK」でもテストとAPKビルドが行�
 - `tests/ChartTest.java` — 譜面・採点・鍵盤マッピングの回帰テスト
 
 Rhythm Flowの非公開ソースを公開リポジトリへ移植せず、PianoPulse用の独立コードとして実装しています。
+
+## 次期演奏デザイン v2.0（設計中・未実装）
+
+DEEMO IIの演奏感から着想を得た、オリジナルのピアノ鍵盤リズムゲームとして画面・ノーツ・音声解析を再設計しています。現在のアプリ本体はv1.1.0のままです。
+
+- [演奏画面・操作・解析の設計書](docs/DESIGN_V2.md)
+- [背景・ノーツ・音源の必要素材一覧](docs/ASSET_SPEC_V2.md)
+- [実装順序・試験計画](docs/IMPLEMENTATION_PLAN_V2.md)
