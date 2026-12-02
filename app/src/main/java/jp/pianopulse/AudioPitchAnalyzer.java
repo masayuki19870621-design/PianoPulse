@@ -28,10 +28,13 @@ final class AudioPitchAnalyzer {
     }
     private static final class Frame {
         final double seconds, rms, flux;
-        final int midi;
-        final double strength;
-        Frame(double seconds,double rms,double flux,int midi,double strength) {
-            this.seconds=seconds; this.rms=rms; this.flux=flux; this.midi=midi; this.strength=strength;
+        final int midi,secondMidi;
+        final double strength,secondStrength;
+        Frame(double seconds,double rms,double flux,int midi,int secondMidi,
+              double strength,double secondStrength) {
+            this.seconds=seconds;this.rms=rms;this.flux=flux;
+            this.midi=midi;this.secondMidi=secondMidi;
+            this.strength=strength;this.secondStrength=secondStrength;
         }
     }
     private static final class Spectral {
@@ -89,21 +92,36 @@ final class AudioPitchAnalyzer {
                 previous[k]=m;
                 peak=Math.max(peak,m);
             }
-            int bestMidi=-1;
-            double best=0;
-            // C3 (48) 〜 B5 (83): 基音と倍音の組み合わせで最も強い候補
-            for(int midi=48;midi<=83;midi++) {
+            int bestMidi=-1,secondMidi=-1;
+            double best=0,second=0;
+            double[] values=new double[84],fundamentals=new double[84];
+            // C3-B5: approximate fundamental + harmonic templates.
+            for(int midi=48;midi<=83;midi++){
                 double hz=440*Math.pow(2,(midi-69)/12.0);
                 int bin=(int)Math.round(hz*SIZE/rate);
                 double fundamental=localPeak(mags,bin);
                 double v=fundamental+.42*localPeak(mags,bin*2)+.20*localPeak(mags,bin*3);
+                fundamentals[midi]=fundamental;
                 if(fundamental<peak*.075)continue;
+                values[midi]=v;
                 if(v>best){best=v;bestMidi=midi;}
             }
+            // Only an independent strong candidate can become a second note;
+            // skip simple overtone confusions (octaves and fifth harmonics).
+            if(bestMidi>=0)for(int midi=48;midi<=83;midi++){
+                int interval=Math.abs(midi-bestMidi);
+                if(interval<3 || interval==7 || interval==12 || interval==19)continue;
+                if(fundamentals[midi]<peak*.16 ||
+                    fundamentals[midi]<fundamentals[bestMidi]*.28)continue;
+                double v=values[midi];
+                if(v>second && v>=best*.72){second=v;secondMidi=midi;}
+            }
             double strength=peak>0?best/peak:0;
-            if(strength<.25 || rms<.0015)bestMidi=-1;
-            double seconds=(frames.size()*HOP+SIZE)/(rate);
-            frames.add(new Frame(seconds,rms,total>1e-8?flux/total:0,bestMidi,strength));
+            double secondStrength=peak>0?second/peak:0;
+            if(strength<.25 || rms<.0015){bestMidi=-1;secondMidi=-1;}
+            double seconds=(frames.size()*HOP+SIZE*.5)/(rate);
+            frames.add(new Frame(seconds,rms,total>1e-8?flux/total:0,
+                bestMidi,secondMidi,strength,secondStrength));
             lastRms=rms;
         }
         private static double localPeak(double[] arr,int bin) {
@@ -112,29 +130,11 @@ final class AudioPitchAnalyzer {
         }
         Result finish(long durationMs) {
             if(frames.isEmpty())throw new IllegalArgumentException("解析できる音声がありません。");
-            double maxRms=0;
-            for(Frame f:frames)maxRms=Math.max(maxRms,f.rms);
-            double minRms=Math.max(.003,maxRms*.07);
-            List<Chart.DetectedPitch> notes=new ArrayList<>();
-            double previousAt=-1;
-            for(int i=1;i<frames.size()-1;i++) {
-                Frame f=frames.get(i), prev=frames.get(i-1),next=frames.get(i+1);
-                if(f.rms<minRms)continue;
-                // 序盤の沈黙後・和音の立ち上がり・強拍のスペクトル変化
-                boolean attack=f.flux>=.20 && f.flux>=prev.flux && f.flux>=next.flux;
-                boolean loudStart=f.rms>prev.rms*1.60 && f.rms>minRms*1.7;
-                if(!attack && !loudStart)continue;
-                double onset=Math.max(0,f.seconds-SIZE/(2*rate));
-                if(onset-previousAt<.17)continue;
-                Frame pitched=f;
-                if(next.midi>=0 && (pitched.midi<0 || next.strength>pitched.strength*1.08))
-                    pitched=next;
-                if(pitched.midi<0)continue;
-                notes.add(new Chart.DetectedPitch(pitched.midi,Math.round(onset*1000)));
-                previousAt=onset;
-                if(notes.size()>=1500)break;
-            }
-            if(notes.size()<4)throw new IllegalArgumentException("音階を十分に検出できませんでした。旋律がはっきりした曲をお試しください。");
+            List<AudioEventExtractor.Frame> windows=new ArrayList<>();
+            for(Frame frame:frames)windows.add(new AudioEventExtractor.Frame(
+                Math.round(frame.seconds*1000),frame.midi,frame.secondMidi,
+                frame.rms,frame.flux,frame.strength,frame.secondStrength));
+            List<Chart.DetectedPitch> notes=AudioEventExtractor.extract(windows);
             // BPMは表示用の簡易推定。音符の実時刻は変更しない。
             ArrayList<Long> intervals=new ArrayList<>();
             for(int i=1;i<notes.size();i++) {
