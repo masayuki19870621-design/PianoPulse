@@ -319,9 +319,7 @@ public final class MainActivity extends Activity {
             left(c,"M I S T   S O N A T A    /    P I A N O",x,top,11*dp,MINT);
             label(c,"PianoPulse",x,top+54*dp,Math.min(52*dp,w*.14f),INK,Paint.Align.LEFT,true);
             left(c,"光が鍵盤に届いたら、タップ。",x,top+83*dp,15*dp,SUB);
-            float row=Math.min(67*dp,(h-top-218*dp)/3);
-            if(h<510*dp) {row=Math.max(32*dp,row); }
-            else {row=Math.max(56*dp,row);}
+            float row=Math.min(67*dp,Math.max(29*dp,(h-top-289*dp)/3));
             float sy=top+108*dp;
             for(int i=0;i<3;i++){
                 float y=sy+i*(row+8*dp);
