@@ -29,6 +29,7 @@ public final class MainActivity extends Activity {
     private String importedTitle="取り込んだ曲";
     private java.util.List<Chart.DetectedPitch> importedPitches;
     private long importedDuration;
+    private int importedBpm=120;
     private MediaPlayer soundtrack;
     private boolean soundtrackStarted;
     private boolean soundtrackFailed, soundtrackCompleted;
@@ -135,8 +136,8 @@ public final class MainActivity extends Activity {
                     importedTitle=label;
                     importedPitches=analyzed.pitches;
                     importedDuration=analyzed.durationMs;
-                    Toast.makeText(this,"解析完了: "+analyzed.pitches.size()+" ノーツ / BPM目安 "+analyzed.bpm,Toast.LENGTH_LONG).show();
-                    game.beginImported();
+                    importedBpm=analyzed.bpm;
+                    chooseImportedDifficulty();
                 });
             } catch(Exception error) {
                 if(staged!=null)staged.delete();
@@ -150,6 +151,44 @@ public final class MainActivity extends Activity {
             }
         });
     }
+    /** Select a chart after import, or retry the previous imported song. */
+    private void chooseImportedDifficulty(){
+        if(importedPitches==null || importedPitches.isEmpty() || importedFile==null){
+            Toast.makeText(this,"まず曲を取り込んでください。",Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] labels=new String[3];
+        final int[] counts=new int[3];
+        for(int i=0;i<3;i++){
+            counts[i]=ImportedChartBuilder.build(importedPitches,importedDuration,i).size();
+            labels[i]=ImportedChartBuilder.NAMES[i]+"  /  "+counts[i]+" ノーツ";
+        }
+        new AlertDialog.Builder(this).setTitle("自動譜面を選択")
+            .setMessage(importedTitle+"\n推定BPM "+importedBpm+
+                " / 音程・音の長さは推定値です。\n和音や伴奏の正確な分離は保証できません。")
+            .setItems(labels,(dialog,which)->{
+                if(counts[which]==0){
+                    Toast.makeText(this,"この難易度ではノーツを生成できません。",Toast.LENGTH_LONG).show();
+                    chooseImportedDifficulty();
+                    return;
+                }
+                game.importedDifficulty=which;
+                game.beginImported();
+            })
+            .setNegativeButton("戻る",null).show();
+    }
+    private void importOrReplay(){
+        if(importedFile==null || importedPitches==null){
+            pickSongFile();return;
+        }
+        new AlertDialog.Builder(this).setTitle("音声・動画を取り込む")
+            .setItems(new String[]{"新しい曲を選ぶ","前回の曲で遊ぶ"},
+                (dialog,index)->{
+                    if(index==0)pickSongFile();
+                    else chooseImportedDifficulty();
+                }).setNegativeButton("キャンセル",null).show();
+    }
+
     private void closeSoundtrack() {
         if(soundtrack!=null) {
             try{soundtrack.stop();}catch(Exception ignored){}
@@ -280,6 +319,7 @@ public final class MainActivity extends Activity {
         int nextStream;
         int mode; // 0 menu, 1 play, 2 practice, 3 result, 4 paused, 5 settings
         int song, offset, nextBeat;
+        int importedDifficulty=ImportedChartBuilder.NORMAL;
         int visualSpeed, effects, backgroundDim;
         boolean videoEnabled;
         long start, frozen, feedbackAt;
@@ -376,11 +416,13 @@ public final class MainActivity extends Activity {
             return event.getEventTime()-start;
         }
         String songTitle(){return song==3?importedTitle:Chart.TITLES[song];}
-        String bestKey(){return song==3?"best-import-"+importedTitle.hashCode()+"-"+(importedFile==null?0:importedFile.length()):"best"+song;}
+        String bestKey(){return song==3?"best-import-"+importedTitle.hashCode()+"-"+
+            (importedFile==null?0:importedFile.length())+"-"+importedDifficulty:"best"+song;}
         void beginImported() {
             if(importedPitches==null || importedPitches.isEmpty())return;
             if(!prepareSoundtrack()){menu();return;}
-            clear();song=3;chart=new Chart(importedPitches,importedDuration);
+            clear();song=3;
+            chart=new Chart(importedPitches,importedDuration,importedDifficulty);
             nextBeat=0;feedbackAt=-10000;feedback=0;
             soundtrackStarted=false;
             mode=1;start=SystemClock.uptimeMillis();invalidate();
@@ -487,7 +529,8 @@ public final class MainActivity extends Activity {
                 right(c,best>0?String.format(java.util.Locale.US,"%,d",best):"▶",x+available-14*dp,y+row*.61f,13*dp,GOLD);
             }
             float py=sy+3*(row+8*dp)+4*dp;
-            button(c,importButton,x,py,available,43*dp,"音声・動画から譜面を自動生成",true);
+            button(c,importButton,x,py,available,43*dp,
+                importedPitches!=null?"音声・動画 / 前回の曲":"音声・動画から譜面を自動生成",true);
             button(c,practice,x,py+49*dp,available,40*dp,"フリー演奏",false);
             float oy=py+96*dp;
             button(c,settingsButton,x,oy,available,39*dp,"演奏設定  /  速度・光・判定",false);
@@ -524,6 +567,9 @@ public final class MainActivity extends Activity {
             stage.draw(c,w,h,margin,fieldTop,line,keysBottom,dp,t,chart,active,flash,
                 visualSpeed,effects,backgroundDim,mode==2,usingVideoFrame());
             left(c,mode==2?"フリー演奏":songTitle(),margin+3*dp,24*dp,15*dp,INK);
+            if(mode!=2 && song==3)
+                left(c,ImportedChartBuilder.NAMES[importedDifficulty],
+                    margin+4*dp,73*dp,11*dp,GOLD);
             if(mode!=2){
                 left(c,String.format(java.util.Locale.US,"%06d",chart.score()),
                     margin+3*dp,56*dp,25*dp,MINT);
@@ -652,7 +698,7 @@ public final class MainActivity extends Activity {
             float x=event.getX(i)-x0,y=event.getY(i)-y0;
             if(mode==0){
                 for(int j=0;j<3;j++) if(songButtons[j].contains(x,y)){begin(j);return true;}
-                if(importButton.contains(x,y)){MainActivity.this.pickSongFile();return true;}
+                if(importButton.contains(x,y)){MainActivity.this.importOrReplay();return true;}
                 if(practice.contains(x,y)){clear(); mode=2; invalidate();}
                 else if(settingsButton.contains(x,y)){mode=5;invalidate();}
             } else if(mode==5){
