@@ -58,7 +58,7 @@ public final class ChartTest {
         verify(dynamic.notes.get(3).key==0); // C5 folds to C4
         verify(dynamic.notes.get(4).key==1); // black key
         verify(dynamic.end>=Chart.LEAD+2200);
-        for(Chart.Note n:dynamic.notes)verify(dynamic.hit(n.key,n.at)==1);
+        for(Chart.Note detected:dynamic.notes)verify(dynamic.hit(detected.key,detected.at)==1);
         verify(dynamic.score()==100000 && dynamic.missed==0);
         boolean rejected=false;
         try{new Chart(new java.util.ArrayList<Chart.DetectedPitch>(),1000);}
