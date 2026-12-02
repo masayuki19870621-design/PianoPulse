@@ -2,6 +2,15 @@
 
 ピアノの鍵盤を使った独立Androidリズムゲーム。
 
+## v1.3.0：HOLD・SLIDE・同時押し（Phase B）
+
+- 3曲目「Neon Keys」に長押し（HOLD）と鍵盤をなぞるスライド（SLIDE）の体験譜面を追加
+- 指IDで複数指を追跡し、同時押しを独立して採点
+- HOLD/SLIDEの帯を終了まで描画。指を止めただけでは途中MISSにならない
+- 長押し/スライドは終了時に採点。途中で離すとMISS
+- 既存2曲、音声・動画取り込み曲は従来のタップ譜面を維持。**取り込み曲からHOLD/SLIDEを自動生成する機能は未対応**
+- [Phase B実装内容・操作確認事項](docs/PHASE_B_REPORT.md)
+
 ## v1.2.0：Mist Sonata 演奏画面（Phase A）
 
 - 独自デザインの月光・霧の背景、奥行きレーン、柔らかなノーツと打鍵エフェクト
@@ -36,7 +45,7 @@ bash test.sh
 ANDROID_HOME=/path/to/android-sdk bash build.sh
 ```
 
-出力: `build/PianoPulse-v1.2.0.apk`（Android 6.0以上）。
+出力: `build/PianoPulse-v1.3.0.apk`（Android 6.0以上）。
 GitHub Actionsの「Build PianoPulse APK」でもテストとAPKビルドが行われ、APKがartifactとして添付されます。
 
 注意: APKはテスト用署名です。署名鍵を毎回生成すると既存版に上書きインストールできないため、その場合は旧版のデータをバックアップ後にアンインストールしてからインストールしてください。正式な固定署名鍵はGitHub Secrets等の安全な方法で別途管理が必要です。
