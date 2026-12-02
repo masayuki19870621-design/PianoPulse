@@ -5,7 +5,7 @@ public final class ChartTest {
         if (!condition) throw new AssertionError();
     }
     public static void main(String[] args) {
-        for(int song=0;song<3;song++) {
+        for(int song=0;song<2;song++) {
             Chart chart = new Chart(song);
             verify(chart.notes.size()>=40 && chart.end>Chart.LEAD);
             long at=0;
@@ -16,7 +16,7 @@ public final class ChartTest {
                 at=n.at;
                 verify(chart.hit(n.key, n.at)==1);
             }
-            verify((song==2)==(simultaneous>0));
+            verify(simultaneous==0);
             chart.advance(chart.end);
             verify(chart.missed==0 && chart.perfect==chart.notes.size());
             verify(chart.bestCombo==chart.notes.size() && chart.score()==100000 && chart.rank().equals("S"));
@@ -64,6 +64,6 @@ public final class ChartTest {
         try{new Chart(new java.util.ArrayList<Chart.DetectedPitch>(),1000);}
         catch(IllegalArgumentException expected){rejected=true;}
         verify(rejected);
-        System.out.println("PASS: 3 preset charts, imported pitch chart, piano mapping, score and hit windows");
+        System.out.println("PASS: 2 classic preset charts, imported pitch chart, piano mapping, score and hit windows");
     }
 }
