@@ -32,8 +32,17 @@ final class Chart {
         }
     }
     static final class DetectedPitch {
-        final int midi; final long atMs;
-        DetectedPitch(int midi,long atMs) {this.midi=midi;this.atMs=atMs;}
+        final int midi;
+        final long atMs, durationMs;
+        final double confidence;
+        DetectedPitch(int midi,long atMs) {
+            this(midi,atMs,140,1.0);
+        }
+        DetectedPitch(int midi,long atMs,long durationMs,double confidence) {
+            this.midi=midi;this.atMs=atMs;
+            this.durationMs=Math.max(0,durationMs);
+            this.confidence=Math.max(0,Math.min(1,confidence));
+        }
     }
     final List<Note> notes = new ArrayList<>();
     final int beat;
@@ -80,16 +89,18 @@ final class Chart {
         end = notes.get(notes.size()-1).at + Math.max(650, beat);
     }
 
-    /** Creates a playable chart from estimated pitches in imported audio/video. */
+    /** Creates a NORMAL chart by default, retaining the previous API. */
     Chart(List<DetectedPitch> imported, long durationMs) {
+        this(imported,durationMs,ImportedChartBuilder.NORMAL);
+    }
+    Chart(List<DetectedPitch> imported,long durationMs,int difficulty) {
         beat=500; // visual fallback; imported note times use actual milliseconds
-        for(DetectedPitch d:imported) {
-            if(d.midi<0 || d.atMs<0 || d.atMs>durationMs+1000)continue;
-            notes.add(new Note(Math.floorMod(d.midi,12),LEAD+d.atMs));
-        }
+        notes.addAll(ImportedChartBuilder.build(imported,durationMs,difficulty));
         notes.sort((a,b)->Long.compare(a.at,b.at));
-        if(notes.isEmpty())throw new IllegalArgumentException("有効なノーツがありません。");
-        end=Math.max(LEAD+durationMs+500,notes.get(notes.size()-1).at+700);
+        if(notes.isEmpty())throw new IllegalArgumentException("有効なノーツがありません。難易度を変えてお試しください。");
+        long last=notes.get(notes.size()-1).at;
+        for(Note note:notes)last=Math.max(last,note.until);
+        end=Math.max(LEAD+durationMs+500,last+700);
     }
 
     private void result(Note n,int quality){
