@@ -2,10 +2,10 @@ package jp.pianopulse;
 
 /** Small down-sampled, normalized display envelope, never source PCM. */
 final class WaveformEnvelope {
-    static final int BINS=1200;
+    static final int BINS=24000;
     private WaveformEnvelope(){}
     static float[] fromRms(long[] timesMs,double[] rms,long durationMs,int bins){
-        if(bins<8 || bins>4096)throw new IllegalArgumentException("invalid bin count");
+        if(bins<8 || bins>24000)throw new IllegalArgumentException("invalid bin count");
         if(timesMs==null || rms==null || timesMs.length!=rms.length || durationMs<=0)
             throw new IllegalArgumentException("invalid waveform data");
         float[] result=new float[bins];
