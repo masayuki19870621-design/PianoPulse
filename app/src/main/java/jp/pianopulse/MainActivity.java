@@ -145,6 +145,7 @@ public final class MainActivity extends Activity {
         static final int BG=0xff111a29, PANEL=0xff1b293d, INK=0xffeff2f2, SUB=0xffaab6c9,
             MINT=0xff57e5ca, GOLD=0xffffce83, IVORY=0xfff5eddb, BLACK=0xff111a2a;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final StageRenderer stage=new StageRenderer();
         final Typeface header = Typeface.create("sans-serif-light", Typeface.NORMAL);
         final Typeface body = Typeface.create("sans-serif-medium", Typeface.NORMAL);
         final RectF tmp = new RectF();
@@ -152,6 +153,10 @@ public final class MainActivity extends Activity {
         final RectF importButton=new RectF();
         final RectF practice = new RectF(), pauseButton = new RectF(), primary = new RectF(),
             secondary = new RectF(), offsetMinus = new RectF(), offsetPlus = new RectF();
+        final RectF settingsButton=new RectF(), settingsBack=new RectF();
+        final RectF speedMinus=new RectF(), speedPlus=new RectF(),
+            effectMinus=new RectF(),effectPlus=new RectF(),
+            dimMinus=new RectF(),dimPlus=new RectF();
         final SparseIntArray held = new SparseIntArray();
         final int[] active = new int[12], samples = new int[12];
         final long[] flash = new long[12];
@@ -162,8 +167,9 @@ public final class MainActivity extends Activity {
         float dp=density;
         final int[] streams=new int[24];
         int nextStream;
-        int mode; // menu, play, practice, results, paused
+        int mode; // 0 menu, 1 play, 2 practice, 3 result, 4 paused, 5 settings
         int song, offset, nextBeat;
+        int visualSpeed, effects, backgroundDim;
         long start, frozen, feedbackAt;
         float w,h,x0,y0,margin,fieldTop,line,keysBottom;
         int feedback;
@@ -185,7 +191,10 @@ public final class MainActivity extends Activity {
                 try (AssetFileDescriptor fd = getAssets().openFd("note"+i+".wav")) { samples[i]=pool.load(fd,1); }
                 catch(java.io.IOException ignored) {}
             }
-            offset = prefs.getInt("offset",0);
+            offset=StageSettings.offset(prefs.getInt("offset",0));
+            visualSpeed=StageSettings.speed(prefs.getInt("visualSpeed",100));
+            effects=StageSettings.effect(prefs.getInt("effects",2));
+            backgroundDim=StageSettings.dim(prefs.getInt("backgroundDim",40));
             setOnApplyWindowInsetsListener((view,insets) -> {
                 if(android.os.Build.VERSION.SDK_INT >= 30) {
                     android.graphics.Insets v=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -271,6 +280,7 @@ public final class MainActivity extends Activity {
             c.save(); c.translate(x0,y0);
             if(mode==0) drawMenu(c);
             else if(mode==3) drawResults(c);
+            else if(mode==5) drawSettings(c);
             else {
                 if(mode==1) {
                     long t=now();
@@ -304,8 +314,9 @@ public final class MainActivity extends Activity {
         }
 
         void drawMenu(Canvas c) {
+            stage.backdrop(c,w,h,0,57);
             float x=18*dp, top=h*.10f, available=w-2*x;
-            left(c,"P I A N O   R H Y T H M   /   0 1",x,top,11*dp,MINT);
+            left(c,"M I S T   S O N A T A    /    P I A N O",x,top,11*dp,MINT);
             label(c,"PianoPulse",x,top+54*dp,Math.min(52*dp,w*.14f),INK,Paint.Align.LEFT,true);
             left(c,"光が鍵盤に届いたら、タップ。",x,top+83*dp,15*dp,SUB);
             float row=Math.min(67*dp,(h-top-218*dp)/3);
@@ -325,67 +336,61 @@ public final class MainActivity extends Activity {
             float py=sy+3*(row+8*dp)+4*dp;
             button(c,importButton,x,py,available,43*dp,"音声・動画から譜面を自動生成",true);
             button(c,practice,x,py+49*dp,available,40*dp,"フリー演奏",false);
-            float oy=py+97*dp;
-            button(c,offsetMinus,x,oy,41*dp,36*dp,"−",false);
-            button(c,offsetPlus,w-x-41*dp,oy,41*dp,36*dp,"＋",false);
-            center(c,"判定調整  "+(offset>0?"+":"")+offset+" ms",oy+23*dp,13*dp,SUB);
+            float oy=py+96*dp;
+            button(c,settingsButton,x,oy,available,39*dp,"演奏設定  /  速度・光・判定",false);
         }
 
+        void settingRow(Canvas c,float y,String name,String value,RectF minus,RectF plus) {
+            float x=18*dp;
+            rr(c,x,y,w-x,y+43*dp,9*dp,PANEL);
+            button(c,minus,x+5*dp,y+4*dp,34*dp,34*dp,"−",false);
+            button(c,plus,w-x-39*dp,y+4*dp,34*dp,34*dp,"＋",false);
+            center(c,name+"   "+value,y+27*dp,13*dp,INK);
+        }
+        void drawSettings(Canvas c) {
+            stage.backdrop(c,w,h,0,58);
+            left(c,"P I A N O P U L S E  /  S E T T I N G S",18*dp,h*.11f,11*dp,MINT);
+            left(c,"演奏設定",18*dp,h*.18f,Math.min(30*dp,w*.085f),INK);
+            float top=h*.245f, gap=Math.min(h*.138f,75*dp);
+            settingRow(c,top,"ノーツ速度",visualSpeed+"%",speedMinus,speedPlus);
+            String[] names={"なし","弱","標準","強"};
+            settingRow(c,top+gap,"打鍵エフェクト",names[effects],effectMinus,effectPlus);
+            settingRow(c,top+gap*2,"背景の暗さ",backgroundDim+"%",dimMinus,dimPlus);
+            settingRow(c,top+gap*3,"判定補正",(offset>0?"+":"")+offset+" ms",offsetMinus,offsetPlus);
+            center(c,"ノーツ速度は見た目のみ変更・採点時刻はそのまま",h*.83f,11*dp,SUB);
+            button(c,settingsBack,18*dp,h-57*dp,w-36*dp,44*dp,"曲選択へ戻る",true);
+        }
         void drawGame(Canvas c,long t) {
             margin=11*dp;
-            fieldTop=Math.min(90*dp,h*.21f); line=h*.71f; keysBottom=h-11*dp;
-            float kw=(w-margin*2)/7f, keyHeight=keysBottom-line;
+            fieldTop=Math.min(90*dp,h*.21f);
+            line=h*.71f;
+            keysBottom=h-11*dp;
+            stage.draw(c,w,h,margin,fieldTop,line,keysBottom,dp,t,chart,active,flash,
+                visualSpeed,effects,backgroundDim,mode==2);
             left(c,mode==2?"フリー演奏":songTitle(),margin+3*dp,24*dp,15*dp,INK);
-            if(mode!=2) {
-                left(c,String.format(java.util.Locale.US,"%06d",chart.score()),margin+3*dp,56*dp,25*dp,MINT);
+            if(mode!=2){
+                left(c,String.format(java.util.Locale.US,"%06d",chart.score()),
+                    margin+3*dp,56*dp,25*dp,MINT);
                 right(c,chart.combo+" COMBO",w-59*dp,56*dp,12*dp,SUB);
                 rr(c,margin,fieldTop-10*dp,w-margin,fieldTop-7*dp,2*dp,PANEL);
                 float d=Math.max(0,Math.min(1,(float)t/chart.end));
-                if(d>0)rr(c,margin,fieldTop-10*dp,margin+(w-2*margin)*d,fieldTop-7*dp,2*dp,MINT);
-            } else {
+                if(d>0)rr(c,margin,fieldTop-10*dp,margin+(w-2*margin)*d,
+                    fieldTop-7*dp,2*dp,MINT);
+            }else{
                 left(c,"白鍵も黒鍵も、自由に弾いてみよう",margin+3*dp,53*dp,12*dp,SUB);
             }
             button(c,pauseButton,w-margin-39*dp,9*dp,39*dp,34*dp,mode==2?"‹":"Ⅱ",false);
             c.save(); c.clipRect(margin,fieldTop,w-margin,line);
-            for(int i=0;i<7;i++){
-                float x=margin+i*kw;
-                rr(c,x,fieldTop,x+kw-.9f,line,0,i%2==0?0xff192437:0xff1d2b40);
-            }
-            for(int i=0;i<5;i++){
-                float x=margin+Chart.BLACK_BOUNDARIES[i]*kw;
-                rr(c,x-kw*.14f,fieldTop,x+kw*.14f,line,0,0xff101a2c);
-            }
-            final long u=SystemClock.uptimeMillis();
-            if(mode!=2) for(Chart.Note n:chart.notes){
-                if(n.verdict!=0 || n.at<t-Chart.WINDOW || n.at>t+Chart.LEAD)continue;
-                float y=line-(n.at-t)*(line-fieldTop)/Chart.LEAD;
-                boolean black=isBlack(n.key);
-                float x=keyCenter(n.key,kw), half=kw*(black?.23f:.33f);
-                float thickness=Math.min(11*dp,kw*.29f);
-                rr(c,x-half,y-thickness-3*dp,x+half,y+2*dp,5*dp,black?0x668a6439:0x6657e5ca);
-                rr(c,x-half,y-thickness,x+half,y,4*dp,black?GOLD:MINT);
-            }
-            if(mode!=2 && t<Chart.LEAD-350)center(c,t<500?"READY":"鍵盤をタップ",fieldTop+(line-fieldTop)*.46f,22*dp,INK);
-            if(mode!=2 && t-feedbackAt<470) {
+            if(mode!=2 && t<Chart.LEAD-350)
+                center(c,t<500?"READY":"鍵盤をタップ",
+                    fieldTop+(line-fieldTop)*.46f,22*dp,INK);
+            if(mode!=2 && t-feedbackAt<470){
                 String[] tags={"","PERFECT","GREAT","GOOD","MISS"};
                 int[] colors={INK,MINT,GOLD,INK,0xffff979d};
                 center(c,tags[feedback],fieldTop+(line-fieldTop)*.51f,22*dp,colors[feedback]);
             }
-            c.restore();
-            rr(c,margin,line-2*dp,w-margin,line+2*dp,2*dp,MINT);
-            for(int i=0;i<7;i++){
-                int k=Chart.WHITE[i]; float x=margin+i*kw;
-                boolean hit=active[k]>0 || u<flash[k];
-                rr(c,x+1,line+2*dp,x+kw-1,keysBottom,5*dp,hit?MINT:IVORY);
-                rr(c,x+1,keysBottom-7*dp,x+kw-1,keysBottom,3*dp,hit?0xff2ba892:0xffcfc5b1);
-                label(c,Chart.NAMES[k],x+kw/2,keysBottom-16*dp,Math.min(15*dp,kw*.40f),BG,Paint.Align.CENTER,false);
-            }
-            for(int i=0;i<5;i++){
-                int k=Chart.BLACK[i]; float x=margin+Chart.BLACK_BOUNDARIES[i]*kw;
-                rr(c,x-kw*.29f,line+1,x+kw*.29f,line+keyHeight*.60f,4*dp,
-                    active[k]>0 || u<flash[k]?GOLD:BLACK);
-            }
             if(mode==2)center(c,"C4  –  B4",fieldTop+(line-fieldTop)*.51f,23*dp,MINT);
+            c.restore();
         }
 
         boolean isBlack(int key){ for(int k:Chart.BLACK)if(k==key)return true;return false; }
@@ -396,6 +401,7 @@ public final class MainActivity extends Activity {
         }
 
         void drawResults(Canvas c) {
+            stage.backdrop(c,w,h,0,58);
             float x=19*dp, top=h*.13f;
             center(c,"R E S U L T   /   "+songTitle(),top,13*dp,MINT);
             label(c,chart.rank(),w/2,top+81*dp,73*dp,GOLD,Paint.Align.CENTER,true);
@@ -420,7 +426,7 @@ public final class MainActivity extends Activity {
             int k=Chart.keyAt(x-margin,w-2*margin,(y-line)/(keysBottom-line));
             if(k<0)return;
             int id=event.getPointerId(i);held.put(id,k);active[k]++;play(k,.86f,1f);
-            flash[k]=SystemClock.uptimeMillis()+140;
+            flash[k]=SystemClock.uptimeMillis()+180;
             if(mode==1){
                 long t=event.getEventTime()-start;
                 int hit=chart.hit(k,t-offset);
@@ -446,8 +452,20 @@ public final class MainActivity extends Activity {
                 for(int j=0;j<3;j++) if(songButtons[j].contains(x,y)){begin(j);return true;}
                 if(importButton.contains(x,y)){MainActivity.this.pickSongFile();return true;}
                 if(practice.contains(x,y)){clear(); mode=2; invalidate();}
-                else if(offsetMinus.contains(x,y)||offsetPlus.contains(x,y)){
-                    offset=Math.max(-150,Math.min(150,offset+(offsetPlus.contains(x,y)?10:-10)));
+                else if(settingsButton.contains(x,y)){mode=5;invalidate();}
+            } else if(mode==5){
+                if(settingsBack.contains(x,y))menu();
+                else if(speedMinus.contains(x,y)||speedPlus.contains(x,y)){
+                    visualSpeed=StageSettings.speed(visualSpeed+(speedPlus.contains(x,y)?10:-10));
+                    prefs.edit().putInt("visualSpeed",visualSpeed).apply();invalidate();
+                } else if(effectMinus.contains(x,y)||effectPlus.contains(x,y)){
+                    effects=StageSettings.effect(effects+(effectPlus.contains(x,y)?1:-1));
+                    prefs.edit().putInt("effects",effects).apply();invalidate();
+                } else if(dimMinus.contains(x,y)||dimPlus.contains(x,y)){
+                    backgroundDim=StageSettings.dim(backgroundDim+(dimPlus.contains(x,y)?10:-10));
+                    prefs.edit().putInt("backgroundDim",backgroundDim).apply();invalidate();
+                } else if(offsetMinus.contains(x,y)||offsetPlus.contains(x,y)){
+                    offset=StageSettings.offset(offset+(offsetPlus.contains(x,y)?10:-10));
                     prefs.edit().putInt("offset",offset).apply();invalidate();
                 }
             } else if(mode==3 || mode==4){
