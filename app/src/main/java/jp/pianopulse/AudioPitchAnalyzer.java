@@ -22,8 +22,10 @@ final class AudioPitchAnalyzer {
         final List<Chart.DetectedPitch> pitches;
         final long durationMs;
         final int bpm;
-        Result(List<Chart.DetectedPitch> pitches, long durationMs, int bpm) {
-            this.pitches=pitches; this.durationMs=durationMs; this.bpm=bpm;
+        final float[] waveform;
+        Result(List<Chart.DetectedPitch> pitches,long durationMs,int bpm,float[] waveform){
+            this.pitches=pitches;this.durationMs=durationMs;
+            this.bpm=bpm;this.waveform=waveform;
         }
     }
     private static final class Frame {
@@ -149,7 +151,15 @@ final class AudioPitchAnalyzer {
                 if(bpm<70)bpm*=2;
                 if(bpm>180)bpm/=2;
             }
-            return new Result(notes,durationMs,bpm);
+            long[] times=new long[frames.size()];
+            double[] amplitudes=new double[frames.size()];
+            for(int i=0;i<frames.size();i++){
+                times[i]=Math.round(frames.get(i).seconds*1000);
+                amplitudes[i]=frames.get(i).rms;
+            }
+            float[] envelope=WaveformEnvelope.fromRms(
+                times,amplitudes,durationMs,WaveformEnvelope.BINS);
+            return new Result(notes,durationMs,bpm,envelope);
         }
     }
     static Result analyze(File file) throws Exception {
