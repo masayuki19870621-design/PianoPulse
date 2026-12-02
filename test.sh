@@ -8,11 +8,14 @@ javac --release 8 -encoding UTF-8 -d "$OUT" \
   app/src/main/java/jp/pianopulse/StageSettings.java \
   app/src/main/java/jp/pianopulse/PlaybackTimeline.java \
   app/src/main/java/jp/pianopulse/ImportedChartBuilder.java \
+  app/src/main/java/jp/pianopulse/EditableChart.java \
   app/src/main/java/jp/pianopulse/AudioEventExtractor.java \
   tests/ChartTest.java tests/StageSettingsTest.java tests/GestureTest.java \
-  tests/PlaybackTimelineTest.java tests/ImportedAnalysisTest.java
+  tests/PlaybackTimelineTest.java tests/ImportedAnalysisTest.java \
+  tests/EditableChartTest.java
 java -cp "$OUT" jp.pianopulse.ChartTest
 java -cp "$OUT" jp.pianopulse.StageSettingsTest
 java -cp "$OUT" jp.pianopulse.GestureTest
 java -cp "$OUT" jp.pianopulse.PlaybackTimelineTest
 java -cp "$OUT" jp.pianopulse.ImportedAnalysisTest
+java -cp "$OUT" jp.pianopulse.EditableChartTest
