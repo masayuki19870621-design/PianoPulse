@@ -2,6 +2,16 @@
 
 ピアノの鍵盤を使った独立Androidリズムゲーム。
 
+## v1.2.0：Mist Sonata 演奏画面（Phase A）
+
+- 独自デザインの月光・霧の背景、奥行きレーン、柔らかなノーツと打鍵エフェクト
+- 白鍵7・黒鍵5のタッチ領域を維持し、12音に対応
+- 演奏設定：ノーツ速度70～180%（描画のみ）、打鍵エフェクト4段階、背景の暗さ10～70%、判定補正±150ms
+- 収録3曲、フリー演奏、ファイルからの自動譜面生成を維持
+- **未実装**：新しいHOLD/SLIDE判定、動画の背景表示、多声楽器からの正確な完全採譜
+
+詳細: [Phase A実装レポート](docs/PHASE_A_REPORT.md)
+
 ## v1.1.0：取り込み・音階解析（試作）
 
 端末の音声ファイル（MP3, WAV, M4A等）や音声入り動画ファイル（MP4等）を読み込み、**リズムの位置と主な音の高さ**を端末内で解析し、降ってくるピアノ鍵盤のノーツに変換します。
@@ -26,7 +36,7 @@ bash test.sh
 ANDROID_HOME=/path/to/android-sdk bash build.sh
 ```
 
-出力: `build/PianoPulse-v1.1.0.apk`（Android 6.0以上）。
+出力: `build/PianoPulse-v1.2.0.apk`（Android 6.0以上）。
 GitHub Actionsの「Build PianoPulse APK」でもテストとAPKビルドが行われ、APKがartifactとして添付されます。
 
 注意: APKはテスト用署名です。署名鍵を毎回生成すると既存版に上書きインストールできないため、その場合は旧版のデータをバックアップ後にアンインストールしてからインストールしてください。正式な固定署名鍵はGitHub Secrets等の安全な方法で別途管理が必要です。
@@ -47,3 +57,5 @@ DEEMO IIの演奏感から着想を得た、オリジナルのピアノ鍵盤リ
 - [演奏画面・操作・解析の設計書](docs/DESIGN_V2.md)
 - [背景・ノーツ・音源の必要素材一覧](docs/ASSET_SPEC_V2.md)
 - [実装順序・試験計画](docs/IMPLEMENTATION_PLAN_V2.md)
+
+- [Phase A演奏画面刷新の実装・確認項目](docs/PHASE_A_REPORT.md)
