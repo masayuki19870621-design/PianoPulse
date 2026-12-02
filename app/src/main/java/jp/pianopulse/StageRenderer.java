@@ -251,8 +251,15 @@ final class StageRenderer {
     }
     void draw(Canvas c,float w,float h,float margin,float top,float line,float bottom,
             float dp,long time,Chart chart,int[] active,long[] flashes,
-            int speedPercent,int effects,int dim,boolean free){
-        backdrop(c,w,h,time,dim);
+            int speedPercent,int effects,int dim,boolean free,boolean videoBackdrop){
+        if(videoBackdrop){
+            // Keep video visible below the transparent Canvas playfield.
+            // Use a brightness mask to ensure the notes remain readable.
+            solid(Color.argb(Math.round(StageSettings.dim(dim)*2.55f),7,12,24));
+            c.drawRect(0,0,w,h,p);
+        }else{
+            backdrop(c,w,h,time,dim);
+        }
         track(c,w,margin,top,line,dp);
         if(!free)notes(c,w,margin,top,line,dp,time,chart,speedPercent,effects);
         keyboard(c,w,margin,line,bottom,dp,active,flashes,effects);
