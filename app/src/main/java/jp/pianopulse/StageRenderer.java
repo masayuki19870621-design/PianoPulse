@@ -200,7 +200,7 @@ final class StageRenderer {
             if(effects>=2){
                 for(int j=0;j<4+effects*2;j++){
                     float a=(float)(j*Math.PI*2/(4+effects*2)+k*.39);
-                    float d=radius*(.7f+fract(Math.sin(j*28.3+k)*50)*.5f);
+                    float d=(float)(radius*(.7+fract(Math.sin(j*28.3+k)*50)*.5));
                     solid(Color.argb(Math.max(0,Math.round(130*(1-progress))),231,242,229));
                     c.drawCircle(x+(float)Math.cos(a)*d,line+(float)Math.sin(a)*d,
                         Math.max(.7f,dp*.8f),p);
