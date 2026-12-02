@@ -172,6 +172,8 @@ public final class MainActivity extends Activity {
             soundtrack.setDataSource(importedFile.getAbsolutePath());
             soundtrack.setOnInfoListener((mp,what,extra)->{
                 if(what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){
+                    videoWidth=mp.getVideoWidth();videoHeight=mp.getVideoHeight();
+                    fitVideoToScreen();
                     videoFrameReady=true;
                     if(game!=null)game.invalidate();
                     return true;
@@ -184,7 +186,8 @@ public final class MainActivity extends Activity {
             soundtrack.setOnCompletionListener(mp->{
                 soundtrackCompleted=true;
                 completionUptime=SystemClock.uptimeMillis();
-                completionChartTime=Chart.LEAD+Math.max(0,mp.getCurrentPosition());
+                completionChartTime=Chart.LEAD+Math.max(0,
+                    Math.max(mp.getDuration(),mp.getCurrentPosition()));
                 if(game!=null)game.invalidate();
             });
             soundtrack.setOnErrorListener((mp,what,extra)->{
@@ -195,6 +198,8 @@ public final class MainActivity extends Activity {
                 return true;
             });
             soundtrack.prepare();
+            videoWidth=soundtrack.getVideoWidth();
+            videoHeight=soundtrack.getVideoHeight();
             soundtrackFailed=false;
             videoTrack=game!=null && game.videoEnabled && containsVideo(importedFile);
             if(videoTexture!=null){
@@ -506,7 +511,9 @@ public final class MainActivity extends Activity {
             settingRow(c,top+gap*2,"背景の暗さ",backgroundDim+"%",dimMinus,dimPlus);
             settingRow(c,top+gap*3,"判定補正",(offset>0?"+":"")+offset+" ms",offsetMinus,offsetPlus);
             settingRow(c,top+gap*4,"動画背景",videoEnabled?"ON":"OFF",videoMinus,videoPlus);
-            center(c,"ノーツ速度は見た目のみ変更・採点時刻はそのまま",h*.83f,11*dp,SUB);
+            if(h>540*dp)
+                center(c,"ノーツ速度は見た目のみ変更・採点時刻はそのまま",
+                    h*.84f,11*dp,SUB);
             button(c,settingsBack,18*dp,h-57*dp,w-36*dp,44*dp,"曲選択へ戻る",true);
         }
         void drawGame(Canvas c,long t) {
