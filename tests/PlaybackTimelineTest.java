@@ -1,0 +1,32 @@
+package jp.pianopulse;
+
+public final class PlaybackTimelineTest {
+    static void check(boolean ok,String message){
+        if(!ok)throw new AssertionError(message);
+    }
+    public static void main(String[] args){
+        long lead=Chart.LEAD;
+        check(PlaybackTimeline.chartTime(1000,false,0,lead)==1000,"lead in");
+        check(PlaybackTimeline.chartTime(-5,false,0,lead)==0,"negative startup");
+        check(PlaybackTimeline.chartTime(lead,true,0,lead)==lead,"audio starts at beat");
+        check(PlaybackTimeline.chartTime(2700,true,640,lead)==lead+640,
+            "decode stalls must not advance judgment by wall clock");
+        check(PlaybackTimeline.chartTime(5400,true,2300,lead)==lead+2300,
+            "media position is the only synchronization clock");
+        check(PlaybackTimeline.mediaSeek(lead+3000,lead)==3000,"resume seeks into audio");
+        check(PlaybackTimeline.mediaSeek(lead-200,lead)==0,"pre-roll resume");
+        check(PlaybackTimeline.inputTime(lead+1000,10020,10025)==lead+995,
+            "input event time adjusted for batch delivery");
+        check(PlaybackTimeline.inputTime(lead+1000,10200,10000)==lead+1150,
+            "unexpected input future bound");
+        check(PlaybackTimeline.inputTime(lead+1000,9800,10000)==lead+850,
+            "stale input bound");
+        check(PlaybackTimeline.useVideo(true,true,true,true,true),"video rendered");
+        check(!PlaybackTimeline.useVideo(true,false,true,true,true),"user disables video");
+        check(!PlaybackTimeline.useVideo(true,true,true,false,true),"missing SurfaceTexture");
+        check(!PlaybackTimeline.useVideo(true,true,true,true,false),"wait for first video frame");
+        check(!PlaybackTimeline.useVideo(false,true,true,true,true),"preset track is static");
+        check(!PlaybackTimeline.useVideo(true,true,false,true,true),"audio-only fallback");
+        System.out.println("PASS: imported audio clock, video gating, resume seek and touch timing");
+    }
+}
