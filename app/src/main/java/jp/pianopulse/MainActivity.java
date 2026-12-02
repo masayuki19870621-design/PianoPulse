@@ -224,7 +224,7 @@ public final class MainActivity extends Activity {
         }
         long now(){return SystemClock.uptimeMillis()-start;}
         String songTitle(){return song==3?importedTitle:Chart.TITLES[song];}
-        String bestKey(){return song==3?"best-import-"+(importedFile==null?"unknown":importedFile.getName()):"best"+song;}
+        String bestKey(){return song==3?"best-import-"+importedTitle.hashCode()+"-"+(importedFile==null?0:importedFile.length()):"best"+song;}
         void beginImported() {
             if(importedPitches==null || importedPitches.isEmpty())return;
             if(!prepareSoundtrack()){menu();return;}
