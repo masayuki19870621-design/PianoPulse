@@ -34,6 +34,7 @@ final class WaveformTimelineView extends View {
     private long draftAt;
     private int draftKey;
     private EditableChart.Event original;
+    private long playbackMs=-1;
     private static final int BG=0xff11192e, FG=0xffedf4f0, ACCENT=0xff6edfcc,
         SOFT=0xff98b5cd, HOLD=0xffe9c989, SLIDE=0xffb8aef1;
     WaveformTimelineView(Context context,EditableChart chart,float[] envelope,OnChange callback) {
@@ -58,6 +59,13 @@ final class WaveformTimelineView extends View {
         fill(color);rect.set(x1,y1,x2,y2);c.drawRoundRect(rect,rad,rad,p);
     }
     long pageStart(){return pageStart;}
+    void setPlaybackMs(long current){
+        playbackMs=current;
+        if(current>=pageStart+windowMs && current<chart.duration()){
+            pageStart=TimelineMath.pageStart(current-windowMs/4,windowMs,chart.duration());
+        }
+        postInvalidateOnAnimation();
+    }
     long windowMs(){return windowMs;}
     void shift(int direction){
         pageStart=TimelineMath.pageStart(
@@ -110,10 +118,11 @@ final class WaveformTimelineView extends View {
             text(c,String.format(Locale.US,"%.0f",t/1000.0),
                 x,100*dp,10*dp,SOFT,Paint.Align.CENTER);
         }
-        float row=height/12f;
+        int keys=chart.keyCount();
+        float row=height/keys;
         c.save();c.clipRect(l,top,r,top+height);
-        for(int key=11;key>=0;key--){
-            float y=TimelineMath.keyToY(key,top,height);
+        for(int key=keys-1;key>=0;key--){
+            float y=TimelineMath.keyToY(key,top,height,keys);
             box(c,l,y-row*.5f,r,y+row*.5f,0,
                 key%2==0?0xff19243b:0xff202c46);
             fill(0x353d536f);p.setStrokeWidth(.5f*dp);
@@ -144,10 +153,16 @@ final class WaveformTimelineView extends View {
             }
         }
         c.restore();
-        for(int key=11;key>=0;key--){
+        for(int key=keys-1;key>=0;key--){
             float y=TimelineMath.keyToY(key,top,height);
-            text(c,Chart.NAMES[key],42*dp,y+4*dp,
-                Math.max(9*dp,Math.min(12*dp,row*.6f)),FG,Paint.Align.RIGHT);
+            text(c,keys==24?PianoKeys.label(key):Chart.NAMES[key],
+                42*dp,y+3*dp,
+                Math.max(6*dp,Math.min(11*dp,row*.6f)),FG,Paint.Align.RIGHT);
+        }
+        if(playbackMs>=pageStart && playbackMs<=pageStart+windowMs){
+            float px=TimelineMath.timeToX(playbackMs,pageStart,windowMs,l,w);
+            fill(0xffeacb89);p.setStrokeWidth(Math.max(dp,1f));
+            c.drawLine(px,32*dp,px,top+height,p);
         }
         text(c,"← 左右：時刻  /  上下：音階 →",getWidth()*.5f,
             getHeight()-2*dp,10*dp,SOFT,Paint.Align.CENTER);
@@ -160,7 +175,7 @@ final class WaveformTimelineView extends View {
             EditableChart.Event note=list.get(i);
             if(note.atMs<pageStart-150 || note.atMs>pageStart+windowMs+150)continue;
             float nx=TimelineMath.timeToX(note.atMs,pageStart,windowMs,left(),span());
-            float ny=TimelineMath.keyToY(note.key,top,height);
+            float ny=TimelineMath.keyToY(note.key,top,height,chart.keyCount());
             float dx=Math.abs(nx-x),dy=Math.abs(ny-y);
             if(dx>23*dp || dy>Math.max(12*dp,height/24f))continue;
             float d=dx+dy*.7f;
@@ -170,7 +185,7 @@ final class WaveformTimelineView extends View {
     }
     private String describe(EditableChart.Event note){
         return String.format(Locale.JAPAN,"%s  %.2f秒  %s%s",
-            Chart.NAMES[note.key],note.atMs/1000.0,
+            chart.keyCount()==24?PianoKeys.label(note.key):Chart.NAMES[note.key],note.atMs/1000.0,
             note.type==Chart.Note.TAP?"TAP":note.type==Chart.Note.HOLD?"HOLD":"SLIDE",
             note.type==Chart.Note.TAP?"":" / "+note.lengthMs+"ms");
     }
@@ -193,9 +208,11 @@ final class WaveformTimelineView extends View {
             long max=Math.max(0,chart.duration()-
                 (original.type==Chart.Note.TAP?1:original.lengthMs));
             draftAt=Math.min(time,max);
-            draftKey=TimelineMath.yToKey(e.getY(),notesTop(),notesHeight());
+            draftKey=TimelineMath.yToKey(e.getY(),notesTop(),notesHeight(),chart.keyCount());
             callback.onSelected(String.format(Locale.JAPAN,
-                "移動中: %s / %.2f秒",Chart.NAMES[draftKey],draftAt/1000.0));
+                "移動中: %s / %.2f秒",
+                chart.keyCount()==24?PianoKeys.label(draftKey):Chart.NAMES[draftKey],
+                draftAt/1000.0));
             invalidate();return true;
         }
         if((action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL)
