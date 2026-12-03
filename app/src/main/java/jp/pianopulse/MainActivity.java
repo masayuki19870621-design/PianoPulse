@@ -734,7 +734,9 @@ public final class MainActivity extends Activity {
         PulseView() {
             super(MainActivity.this);
             setFocusable(true);
-            setContentDescription("PianoPulse ピアノリズムゲーム");
+            setFocusableInTouchMode(true);
+            setClickable(true);
+            setContentDescription("PianoPulse 曲選択");
             final AudioAttributes spec = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
             pool = new SoundPool.Builder().setMaxStreams(16).setAudioAttributes(spec).build();
@@ -946,6 +948,13 @@ public final class MainActivity extends Activity {
             if(mode!=lastDrawnMode){
                 lastDrawnMode=mode;
                 screenRevealAt=SystemClock.uptimeMillis();
+                // Screen readers and emulator UI smoke checks can observe
+                // mode changes even though Canvas draws the individual UI.
+                final String[] screenNames={
+                    "曲選択","演奏中","フリー演奏","リザルト",
+                    "一時停止","演奏設定","タイミング調整"};
+                setContentDescription("PianoPulse "+screenNames[
+                    Math.max(0,Math.min(mode,screenNames.length-1))]);
             }
             c.save(); c.translate(x0,y0);
             if(mode==0) drawMenu(c);
@@ -984,11 +993,22 @@ public final class MainActivity extends Activity {
                     }
                 }
                 drawGame(c, mode==1?now():mode==4?frozen:0);
-                if((mode==1 || mode==2) && showFps && frameTiming.fps()>0)
-                    left(c,"FPS "+frameTiming.fps()+
-                        " / 22ms超 "+frameTiming.slowPercent()+"%"+
-                        (lowDetail()?" / 軽量描画":""),
-                        w*.61f,27*dp,11*dp,GOLD);
+                if((mode==1 || mode==2) && showFps && frameTiming.fps()>0){
+                    PlayHudLayout g=PlayHudLayout.of(w,h,dp,margin,fieldTop);
+                    // Diagnostics live in the gap between song title and score.
+                    // The old x=.61w position could cover the live score panel.
+                    String status="FPS "+frameTiming.fps()+" / 遅延 "+
+                        frameTiming.slowPercent()+"%"+
+                        (lowDetail()?" 軽量":"");
+                    float available=Math.max(35*dp,
+                        g.statLeft-g.titleRight-17*dp);
+                    p.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));
+                    p.setTextSize(10*dp);
+                    float fit=Math.min(10*dp,10*dp*available/
+                        Math.max(1f,p.measureText(status)));
+                    right(c,status,g.statLeft-8*dp,topSafeLabel(dp),
+                        Math.max(7*dp,fit),SUB);
+                }
                 if(mode==4) {
                     c.drawColor(0xd9111a29);
                     center(c,"一時停止",h*.42f,30*dp,INK);
@@ -1335,6 +1355,9 @@ public final class MainActivity extends Activity {
                 center(c,"ノーツ速度は見た目のみ変更・採点時刻はそのまま",
                     h*.84f,11*dp,SUB);
             button(c,settingsBack,18*dp,h-57*dp,w-36*dp,44*dp,"曲選択へ戻る",true);
+        }
+        private float topSafeLabel(float scale){
+            return 27*scale;
         }
         void drawGame(Canvas c,long t) {
             margin=11*dp;
