@@ -20,6 +20,9 @@ final class StageRenderer {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final ScenicBackdrop scenery;
     private final NoteSkin skin;
+    private Chart observedChart;
+    private int firstVisibleNote;
+    private long lastChartTime=Long.MIN_VALUE;
     StageRenderer(Context context){
         scenery=new ScenicBackdrop(context);
         skin=new NoteSkin(context);
@@ -129,10 +132,29 @@ final class StageRenderer {
         long lead=StageSettings.visualLead(Chart.LEAD,speedPercent);
         float height=line-top,kw=(w-margin*2)/KeyboardViewport.visualWhiteCount(keys,stacked);
         if(chart==null)return;
+        // Imported charts may have 1,500 notes. Skip completed/expired prefixes
+        // and stop as soon as a future note is beyond the visible window.
+        // Chart notes are ordered by .at, and edits create a fresh Chart.
+        if(chart!=observedChart || t<lastChartTime){
+            observedChart=chart;
+            firstVisibleNote=0;
+        }
+        lastChartTime=t;
+        while(firstVisibleNote<chart.notes.size()){
+            Chart.Note candidate=chart.notes.get(firstVisibleNote);
+            if(candidate.verdict!=0 ||
+                (candidate.type==Chart.Note.TAP &&
+                    candidate.at<t-Chart.WINDOW) ||
+                (candidate.type!=Chart.Note.TAP &&
+                    candidate.until<t-Chart.WINDOW)){
+                firstVisibleNote++;
+            }else break;
+        }
         c.save();c.clipRect(margin,top,w-margin,line+dp);
-        for(Chart.Note n:chart.notes){
+        for(int index=firstVisibleNote;index<chart.notes.size();index++){
+            Chart.Note n=chart.notes.get(index);
+            if(n.at>t+lead)break;
             if(n.verdict!=0)continue;
-            if(n.at>t+lead)continue;
             if(n.type==Chart.Note.TAP && n.at<t-Chart.WINDOW)continue;
             if(n.type!=Chart.Note.TAP && !n.started && n.at<t-Chart.WINDOW)continue;
             if(n.type!=Chart.Note.TAP && n.until<t-Chart.WINDOW)continue;
