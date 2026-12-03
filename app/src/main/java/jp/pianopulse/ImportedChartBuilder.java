@@ -15,6 +15,10 @@ final class ImportedChartBuilder {
     private ImportedChartBuilder(){}
 
     static List<Chart.Note> build(List<Chart.DetectedPitch> detected,long duration,int difficulty) {
+        return build(detected,duration,difficulty,12);
+    }
+    static List<Chart.Note> build(List<Chart.DetectedPitch> detected,long duration,int difficulty,int keys) {
+        PianoKeys.validate(keys);
         if(difficulty<EASY || difficulty>HARD)throw new IllegalArgumentException("invalid difficulty");
         if(detected==null)throw new IllegalArgumentException("no detections");
         ArrayList<Chart.DetectedPitch> events=new ArrayList<>(detected);
@@ -33,7 +37,7 @@ final class ImportedChartBuilder {
         for(Chart.DetectedPitch event:events) {
             if(event.midi<0 || event.atMs<0 || event.atMs>=duration+200
                 || event.confidence<threshold)continue;
-            int key=Math.floorMod(event.midi,12);
+            int key=PianoKeys.midiToKey(event.midi,keys);
             long at=Chart.LEAD+event.atMs;
             if(out.size()>=1500)break;
             if(at-lastGroup>=minGap) {
@@ -58,7 +62,7 @@ final class ImportedChartBuilder {
                 // Avoid a HOLD colliding with the next event of the same pitch.
                 for(Chart.DetectedPitch later:events) {
                     if(later.atMs<=event.atMs)continue;
-                    if(later.midi%12==key){
+                    if(PianoKeys.midiToKey(later.midi,keys)==key){
                         maxEnd=Math.min(maxEnd,Chart.LEAD+later.atMs-120);
                         break;
                     }
