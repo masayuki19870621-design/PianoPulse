@@ -9,8 +9,9 @@ final class FrameTimingStats {
     private long elapsedNs;
     private int intervals,late;
     private int fps,slowPercent;
+    private int completedWindows;
     void reset(){
-        lastNs=0;elapsedNs=0;intervals=0;late=0;fps=0;slowPercent=0;
+        lastNs=0;elapsedNs=0;intervals=0;late=0;fps=0;slowPercent=0;completedWindows=0;
     }
     void sample(long nowNs){
         if(nowNs<=0)return;
@@ -23,6 +24,7 @@ final class FrameTimingStats {
                 if(intervals>=50){
                     fps=(int)Math.round(intervals*1_000_000_000d/elapsedNs);
                     slowPercent=(int)Math.round(late*100d/intervals);
+                    completedWindows++;
                     elapsedNs=0;intervals=0;late=0;
                 }
             }else{
@@ -33,4 +35,5 @@ final class FrameTimingStats {
     }
     int fps(){return fps;}
     int slowPercent(){return slowPercent;}
+    int completedWindows(){return completedWindows;}
 }
