@@ -52,8 +52,8 @@ jobs:
       - name: Upload APK and signer fingerprint
         uses: actions/upload-artifact@v4
         with:
-          name: PianoPulse-v2.8.0-debug
+          name: PianoPulse-v2.9.0-debug
           path: |
-            build/PianoPulse-v2.8.0.apk
+            build/PianoPulse-v2.9.0.apk
             build/signing-info.txt
           if-no-files-found: error
