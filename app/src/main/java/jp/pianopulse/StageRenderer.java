@@ -71,7 +71,14 @@ final class StageRenderer {
     }
     /** Safe for menu, settings and results too. Dimming darkens only the scenery. */
     void backdrop(Canvas c,float w,float h,long time,int dimPercent){
-        if(scenery.available()){scenery.draw(c,w,h,time,dimPercent);return;}
+        backdrop(c,w,h,time,dimPercent,false);
+    }
+    void backdrop(Canvas c,float w,float h,long time,int dimPercent,
+                  boolean reducedDetail){
+        if(scenery.available()){
+            scenery.draw(c,w,h,time,dimPercent,reducedDetail);
+            return;
+        }
         gradients(w,h);
         p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShader(sky);
         c.drawRect(0,0,w,h,p);
@@ -424,7 +431,9 @@ final class StageRenderer {
     void draw(Canvas c,float w,float h,float margin,float top,float line,float bottom,
             float dp,long time,Chart chart,int[] active,long[] flashes,
             int speedPercent,int effects,int dim,boolean free,boolean videoBackdrop,
-            int keys,boolean wantStacked){
+            int keys,boolean wantStacked,boolean reducedDetail){
+        // Only cosmetic bloom/motes are reduced; notes and hitboxes remain exact.
+        int visualEffects=reducedDetail?Math.min(effects,1):effects;
         boolean stacked=KeyboardViewport.stacked(keys,wantStacked);
         PianoKeys.validate(keys);
         if(videoBackdrop){
@@ -433,11 +442,11 @@ final class StageRenderer {
             solid(Color.argb(Math.round(StageSettings.dim(dim)*2.55f),7,12,24));
             c.drawRect(0,0,w,h,p);
         }else{
-            backdrop(c,w,h,time,dim);
+            backdrop(c,w,h,time,dim,reducedDetail);
         }
         track(c,w,margin,top,line,dp,keys,stacked);
-        if(!free)notes(c,w,margin,top,line,dp,time,chart,speedPercent,effects,keys,stacked);
-        keyboard(c,w,margin,line,bottom,dp,active,flashes,effects,keys,stacked);
-        impacts(c,w,margin,line,dp,flashes,active,effects,keys,stacked,bottom);
+        if(!free)notes(c,w,margin,top,line,dp,time,chart,speedPercent,visualEffects,keys,stacked);
+        keyboard(c,w,margin,line,bottom,dp,active,flashes,visualEffects,keys,stacked);
+        impacts(c,w,margin,line,dp,flashes,active,visualEffects,keys,stacked,bottom);
     }
 }
