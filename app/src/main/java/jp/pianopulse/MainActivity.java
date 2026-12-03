@@ -1188,7 +1188,8 @@ public final class MainActivity extends Activity {
                     effects=StageSettings.effect(effects+(effectPlus.contains(x,y)?1:-1));
                     prefs.edit().putInt("effects",effects).apply();invalidate();
                 } else if(dimMinus.contains(x,y)||dimPlus.contains(x,y)){
-                    backgroundDim=StageSettings.dim(backgroundDim+(dimPlus.contains(x,y)?10:-10));
+                    backgroundDim=StageSettings.dim(backgroundDim+
+                        (dimPlus.contains(x,y)?5:-5));
                     prefs.edit().putInt("backgroundDim",backgroundDim).apply();invalidate();
                 } else if(offsetMinus.contains(x,y)||offsetPlus.contains(x,y)){
                     offset=StageSettings.offset(offset+(offsetPlus.contains(x,y)?10:-10));
