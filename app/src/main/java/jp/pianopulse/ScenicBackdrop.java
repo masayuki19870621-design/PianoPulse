@@ -200,6 +200,10 @@ final class ScenicBackdrop {
         paint.setAlpha(255);
     }
     void draw(Canvas canvas,float width,float height,long time,int dim){
+        draw(canvas,width,height,time,dim,false);
+    }
+    void draw(Canvas canvas,float width,float height,long time,int dim,
+              boolean reducedDetail){
         if(!available())return;
         float slow=(float)Math.sin(time*.000087);
         float fast=(float)Math.sin(time*.00012+1.4f);
@@ -207,8 +211,9 @@ final class ScenicBackdrop {
             drawBitmap(canvas,customLayers[0],width,height,-slow*1.0f,0,2f,255);
             if(customLayers[1]!=null)
                 drawBitmap(canvas,customLayers[1],width,height,slow*2.2f,0,3f,75);
-            drawBitmap(canvas,customLayers[2],width,height,fast*8.5f,0,9f,
-                Math.round(45+22*(.5f+.5f*fast)));
+            if(!reducedDetail)
+                drawBitmap(canvas,customLayers[2],width,height,fast*8.5f,0,9f,
+                    Math.round(45+22*(.5f+.5f*fast)));
             drawBitmap(canvas,customLayers[3],width,height,slow*4f,0,5f,222);
         }else if(parallax){
             if(builtInStatic!=null){
@@ -220,8 +225,9 @@ final class ScenicBackdrop {
                 drawBitmap(canvas,layers[2],width,height,slow*1.8f,0,2f,255);
             }
             // Mist stays semi-transparent; never completely obscures the lane.
-            drawBitmap(canvas,layers[3],width,height,fast*12.0f,0,12.5f,
-                Math.round(55+17*(.5f+.5f*fast)));
+            if(!reducedDetail)
+                drawBitmap(canvas,layers[3],width,height,fast*12.0f,0,12.5f,
+                    Math.round(55+17*(.5f+.5f*fast)));
             drawBitmap(canvas,layers[4],width,height,slow*5.0f,0,6.0f,255);
         }else{
             // Custom standalone artwork is not combined with unrelated generated
@@ -242,7 +248,7 @@ final class ScenicBackdrop {
         int opacity=(int)(StageSettings.dim(dim)*1.35f);
         paint.setColor(Color.argb(Math.max(0,Math.min(255,opacity)),5,11,23));
         canvas.drawRect(0,0,width,height,paint);
-        for(int i=0;i<17;i++){
+        for(int i=0;i<(reducedDetail?0:17);i++){
             double seed=i*31.79;
             float x=(float)((.06+.88*fract(Math.sin(seed+1.1)*7271.1))*width);
             float y=(float)((.17+.54*fract(Math.sin(seed+5.2)*8292.4))*height);
