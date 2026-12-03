@@ -26,8 +26,10 @@ jobs:
         run: |
           python3 tools/build_real_piano.py --check-only
           bash test.sh
-      - name: Check sound tools
+      - name: Install audio conversion tools
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
           command -v ffmpeg
           ffmpeg -version | head -n 1
       - name: Assemble and sign APK (persistent key when configured)
