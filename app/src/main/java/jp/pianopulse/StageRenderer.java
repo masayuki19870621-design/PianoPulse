@@ -93,13 +93,14 @@ final class StageRenderer {
         return PianoKeys.center(key,margin,fullWidth,keys);
     }
     private static boolean black(int key){return PianoKeys.isBlack(key);}
-    private void track(Canvas c,float w,float margin,float top,float line,float dp,int keys){
+    private void track(Canvas c,float w,float margin,float top,float line,float dp,
+                       int keys,boolean stacked){
         float width=w-2*margin,farWidth=width*.81f;
         float left=(w-farWidth)*.5f,right=w-left;
         path.reset();path.moveTo(left,top);path.lineTo(right,top);
         path.lineTo(w-margin,line);path.lineTo(margin,line);path.close();
         solid(0x99111d30);c.drawPath(path,p);
-        int white=PianoKeys.whiteCount(keys);
+        int white=KeyboardViewport.visualWhiteCount(keys,stacked);
         for(int i=0;i<=white;i++){
             float t=i/(float)white;
             solid(0x344e7290);
@@ -115,9 +116,9 @@ final class StageRenderer {
         p.setStyle(Paint.Style.FILL);
     }
     private void notes(Canvas c,float w,float margin,float top,float line,float dp,
-            long t,Chart chart,int speedPercent,int effects,int keys){
+            long t,Chart chart,int speedPercent,int effects,int keys,boolean stacked){
         long lead=StageSettings.visualLead(Chart.LEAD,speedPercent);
-        float height=line-top,kw=(w-margin*2)/PianoKeys.whiteCount(keys);
+        float height=line-top,kw=(w-margin*2)/KeyboardViewport.visualWhiteCount(keys,stacked);
         if(chart==null)return;
         c.save();c.clipRect(margin,top,w-margin,line+dp);
         for(Chart.Note n:chart.notes){
@@ -129,7 +130,7 @@ final class StageRenderer {
             float headProgress=(float)(1.0-(n.at-t)/(double)lead);
             float y=top+height*headProgress;
             float scale=.81f+.19f*Math.max(0,Math.min(1,headProgress));
-            float x=w*.5f+(center(n.key,margin,w-margin*2,keys)-w*.5f)*scale;
+            float x=w*.5f+(KeyboardViewport.centerX(n.key,margin,w-margin*2,keys,stacked)-w*.5f)*scale;
             boolean isBlack=black(n.key);
             float half=kw*(isBlack?.23f:.34f)*scale;
             float thick=Math.max(4*dp,Math.min(12*dp,kw*.31f))*(.70f+.30f*scale);
@@ -149,7 +150,7 @@ final class StageRenderer {
                 }else{
                     // A fixed arrow-like connection from start key to target key.
                     float targetScale=.81f+.19f*Math.max(0,Math.min(1,tailProgress));
-                    float targetX=w*.5f+(center(n.targetKey,margin,w-margin*2,keys)-w*.5f)*targetScale;
+                    float targetX=w*.5f+(KeyboardViewport.centerX(n.targetKey,margin,w-margin*2,keys,stacked)-w*.5f)*targetScale;
                     solid(n.reached?0xffa1f4dd:0xffbbaef3);
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(Math.max(5*dp,kw*.17f)*scale);
@@ -175,77 +176,105 @@ final class StageRenderer {
                     x+half+spread,y+spread,thick*.68f,
                     isBlack?0x337f7ade:0x3362d9d2);
             }
+            boolean upper=stacked && n.key>=12;
             int base=n.type==Chart.Note.HOLD?MINT:
-                n.type==Chart.Note.SLIDE?LAVENDER:(isBlack?LAVENDER:LIGHT);
+                n.type==Chart.Note.SLIDE?LAVENDER:
+                upper?0xffc6b6f5:isBlack?LAVENDER:LIGHT;
             rounded(c,x-half,y-thick*.64f,x+half,y+thick*.12f,thick*.26f,base);
             rounded(c,x-half+dp,y-thick*.64f,x+half-dp,y-thick*.45f,dp,
                 0xfff3fcff);
             rounded(c,x-half,y+thick*.08f,x+half,y+thick*.30f,dp,
                 isBlack?0x996f5e9d:0x9968c9c2);
+            // Both octaves share x in the two-row layout. A visible octave
+            // marker differentiates C4 and C5, including simultaneous chords.
+            if(stacked){
+                solid(upper?0xffe4d8ff:0xffa9ffee);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTypeface(labels);
+                p.setTextSize(Math.max(10*dp,kw*.25f));
+                c.drawText(upper?"5":"4",x,y-thick*.80f-3*dp,p);
+            }
         }
         c.restore();
     }
-    private void keyboard(Canvas c,float w,float margin,float line,float bottom,float dp,
-            int[] active,long[] flashes,int effects,int keys){
-        float kw=(w-margin*2)/PianoKeys.whiteCount(keys),kh=bottom-line;
-        rounded(c,margin-2*dp,line-2*dp,w-margin+2*dp,bottom+3*dp,5*dp,0xff07101e);
-        for(int octave=0;octave<keys/12;octave++){
-            for(int i=0;i<7;i++){
-                int key=Chart.WHITE[i]+octave*12;
-                float x=margin+(octave*7+i)*kw;
-                boolean hit=active[key]>0 || flashes[key]>SystemClock.uptimeMillis();
-                rounded(c,x+.5f*dp,line+2*dp,x+kw-.5f*dp,bottom-dp,3*dp,
-                    hit?0xffa2f4e2:LIGHT);
-                rounded(c,x+dp,bottom-6*dp,x+kw-dp,bottom-dp,2*dp,
-                    hit?0xff50b8ac:0xffc7c6c2);
-                solid(hit?0xff183d46:0xff465263);
-                p.setTypeface(labels);
-                p.setTextSize(Math.max(7.5f*dp,Math.min(12*dp,kw*.38f)));
-                p.setTextAlign(Paint.Align.CENTER);
-                c.drawText(keys==24?PianoKeys.label(key):Chart.NAMES[key],
-                    x+kw*.5f,bottom-14*dp,p);
-            }
+    private void drawKeyboardRow(Canvas c,float margin,float width,
+                                float top,float bottom,float dp,int octave,
+                                int totalWhites,int rowStart,
+                                int[] active,long[] flashes){
+        float kw=width/totalWhites,kh=bottom-top;
+        int prefix=rowStart;
+        for(int i=0;i<7;i++){
+            int key=octave*12+Chart.WHITE[i];
+            float x=margin+(prefix+i)*kw;
+            boolean hit=active[key]>0 || flashes[key]>SystemClock.uptimeMillis();
+            rounded(c,x+.5f*dp,top+2*dp,x+kw-.5f*dp,bottom-dp,3*dp,
+                hit?0xffa2f4e2:LIGHT);
+            rounded(c,x+dp,bottom-6*dp,x+kw-dp,bottom-dp,2*dp,
+                hit?0xff50b8ac:0xffc7c6c2);
+            solid(hit?0xff183d46:0xff465263);
+            p.setTypeface(labels);
+            p.setTextSize(Math.max(8*dp,Math.min(12*dp,kw*.34f)));
+            p.setTextAlign(Paint.Align.CENTER);
+            c.drawText(PianoKeys.label(key),x+kw*.5f,bottom-14*dp,p);
         }
-        for(int octave=0;octave<keys/12;octave++){
-            for(int i=0;i<5;i++){
-                int key=Chart.BLACK[i]+octave*12;
-                float x=margin+(octave*7+Chart.BLACK_BOUNDARIES[i])*kw;
-                boolean hit=active[key]>0 || flashes[key]>SystemClock.uptimeMillis();
-                rounded(c,x-kw*.29f,line+dp,x+kw*.29f,line+kh*.60f,2.5f*dp,
-                    hit?0xffc2b4ed:DARK);
-                rounded(c,x-kw*.23f,line+3*dp,x+kw*.23f,line+kh*.40f,2*dp,
-                    hit?0xffe0d6ff:0xff243854);
-                rounded(c,x-kw*.24f,line+kh*.51f,x+kw*.24f,line+kh*.59f,dp,
-                    hit?0xffaa9bed:0xff0c1525);
-            }
-        }
-        // A thin illuminated judgment line stays separate from the keyboard.
-        rounded(c,margin,line-3*dp,w-margin,line+2*dp,2*dp,MINT);
-        if(effects>0){
-            rounded(c,margin,line-7*dp,w-margin,line-4*dp,3*dp,0x225ee5ce);
+        for(int i=0;i<5;i++){
+            int key=octave*12+Chart.BLACK[i];
+            float x=margin+(prefix+Chart.BLACK_BOUNDARIES[i])*kw;
+            boolean hit=active[key]>0 || flashes[key]>SystemClock.uptimeMillis();
+            rounded(c,x-kw*.29f,top+dp,x+kw*.29f,top+kh*.60f,2.5f*dp,
+                hit?0xffc2b4ed:DARK);
+            rounded(c,x-kw*.23f,top+3*dp,x+kw*.23f,top+kh*.40f,2*dp,
+                hit?0xffe0d6ff:0xff243854);
+            rounded(c,x-kw*.24f,top+kh*.51f,x+kw*.24f,top+kh*.59f,dp,
+                hit?0xffaa9bed:0xff0c1525);
         }
     }
+    private void keyboard(Canvas c,float w,float margin,float line,float bottom,float dp,
+                          int[] active,long[] flashes,int effects,int keys,boolean stacked){
+        float width=w-margin*2;
+        rounded(c,margin-2*dp,line-2*dp,w-margin+2*dp,bottom+3*dp,
+            5*dp,0xff07101e);
+        if(stacked){
+            float topBottom=KeyboardViewport.upperBottom(line,bottom);
+            float lowerTop=KeyboardViewport.lowerTop(line,bottom);
+            drawKeyboardRow(c,margin,width,line,topBottom,dp,1,7,0,active,flashes);
+            drawKeyboardRow(c,margin,width,lowerTop,bottom,dp,0,7,0,active,flashes);
+            // Make the division between the two playable rows obvious.
+            rounded(c,margin,topBottom,w-margin,lowerTop,2*dp,0xff273d57);
+            rounded(c,margin,lowerTop-3*dp,w-margin,lowerTop+2*dp,2*dp,MINT);
+        }else{
+            int white=PianoKeys.whiteCount(keys);
+            for(int octave=0;octave<keys/12;octave++)
+                drawKeyboardRow(c,margin,width,line,bottom,dp,octave,
+                    white,octave*7,active,flashes);
+        }
+        rounded(c,margin,line-3*dp,w-margin,line+2*dp,2*dp,MINT);
+        if(effects>0)
+            rounded(c,margin,line-7*dp,w-margin,line-4*dp,3*dp,0x225ee5ce);
+    }
     private void impacts(Canvas c,float w,float margin,float line,float dp,
-            long[] flashes,int[] active,int effects,int keys){
+            long[] flashes,int[] active,int effects,int keys,boolean stacked,
+            float bottom){
         if(effects<=0)return;
         long u=SystemClock.uptimeMillis();
-        float kw=(w-margin*2)/PianoKeys.whiteCount(keys);
+        float kw=(w-margin*2)/KeyboardViewport.visualWhiteCount(keys,stacked);
         for(int k=0;k<keys;k++){
             long remaining=flashes[k]-u;
             if(remaining<=0 && active[k]<=0)continue;
             float progress=remaining>0?1f-Math.min(1f,remaining/180f):.65f;
-            float x=center(k,margin,w-margin*2,keys);
+            float x=KeyboardViewport.centerX(k,margin,w-margin*2,keys,stacked);
+            float hitY=KeyboardViewport.impactY(k,line,bottom,keys,stacked);
             float radius=kw*(.19f+.48f*progress)*(effects==3?1.45f:1);
             solid(Color.argb(Math.max(0,Math.round(90*(1-progress))),111,238,218));
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth((1.2f+effects*.6f)*dp);
-            c.drawCircle(x,line,radius,p);
+            c.drawCircle(x,hitY,radius,p);
             p.setStyle(Paint.Style.FILL);
             if(effects>=2){
                 for(int j=0;j<4+effects*2;j++){
                     float a=(float)(j*Math.PI*2/(4+effects*2)+k*.39);
                     float d=(float)(radius*(.7+fract(Math.sin(j*28.3+k)*50)*.5));
                     solid(Color.argb(Math.max(0,Math.round(130*(1-progress))),231,242,229));
-                    c.drawCircle(x+(float)Math.cos(a)*d,line+(float)Math.sin(a)*d,
+                    c.drawCircle(x+(float)Math.cos(a)*d,hitY+(float)Math.sin(a)*d,
                         Math.max(.7f,dp*.8f),p);
                 }
             }
@@ -253,7 +282,9 @@ final class StageRenderer {
     }
     void draw(Canvas c,float w,float h,float margin,float top,float line,float bottom,
             float dp,long time,Chart chart,int[] active,long[] flashes,
-            int speedPercent,int effects,int dim,boolean free,boolean videoBackdrop,int keys){
+            int speedPercent,int effects,int dim,boolean free,boolean videoBackdrop,
+            int keys,boolean wantStacked){
+        boolean stacked=KeyboardViewport.stacked(keys,wantStacked);
         PianoKeys.validate(keys);
         if(videoBackdrop){
             // Keep video visible below the transparent Canvas playfield.
@@ -263,9 +294,9 @@ final class StageRenderer {
         }else{
             backdrop(c,w,h,time,dim);
         }
-        track(c,w,margin,top,line,dp,keys);
-        if(!free)notes(c,w,margin,top,line,dp,time,chart,speedPercent,effects,keys);
-        keyboard(c,w,margin,line,bottom,dp,active,flashes,effects,keys);
-        impacts(c,w,margin,line,dp,flashes,active,effects,keys);
+        track(c,w,margin,top,line,dp,keys,stacked);
+        if(!free)notes(c,w,margin,top,line,dp,time,chart,speedPercent,effects,keys,stacked);
+        keyboard(c,w,margin,line,bottom,dp,active,flashes,effects,keys,stacked);
+        impacts(c,w,margin,line,dp,flashes,active,effects,keys,stacked,bottom);
     }
 }
