@@ -10,74 +10,122 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
-import java.io.InputStream;
 import java.io.File;
-import android.graphics.BitmapFactory.Options;
+import java.io.InputStream;
 
 /**
- * Independent landscape bitmap layer. Loaded once and reused for all frames.
- * Notes, hit regions and scoring deliberately do not depend on this class.
+ * Layered landscape compositor.  All bitmaps are decoded once on startup
+ * and re-used; only translation, texture alpha and tiny fireflies animate.
+ * External custom art deliberately overrides built-in parallax assets.
  */
 final class ScenicBackdrop {
+    static final String CUSTOM_FILE="moonlake-custom-image";
+    private static final String[] ASSETS={
+        "moonlake_sky.png","moonlake_ruins.png","moonlake_water.png",
+        "moonlake_mist.png","moonlake_foreground.png"};
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final Rect source=new Rect();
     private final RectF dest=new RectF();
-    static final String CUSTOM_FILE="moonlake-custom-image";
     private Bitmap artwork;
+    private final Bitmap[] layers=new Bitmap[ASSETS.length];
+    private boolean parallax;
     private LinearGradient veil;
     private int lastW=-1,lastH=-1;
+
     ScenicBackdrop(Context context){reload(context);}
-    void reload(Context context){
-        Bitmap previous=artwork,b=null;
-        File custom=new File(context.getFilesDir(),CUSTOM_FILE);
-        if(custom.isFile()){
-            try{
-                Options bounds=new Options();
-                bounds.inJustDecodeBounds=true;
-                BitmapFactory.decodeFile(custom.getAbsolutePath(),bounds);
-                if(bounds.outWidth>=256 && bounds.outHeight>=256){
-                    Options options=new Options();
-                    options.inPreferredConfig=Bitmap.Config.RGB_565;
-                    options.inScaled=false;
-                    options.inSampleSize=1;
-                    while(Math.max(bounds.outWidth,bounds.outHeight)/options.inSampleSize>2200)
-                        options.inSampleSize*=2;
-                    b=BitmapFactory.decodeFile(custom.getAbsolutePath(),options);
-                }
-            }catch(Exception ignored){}
-        }
-        if(b==null){
-            try(InputStream in=context.getAssets().open("moonlake_v2.png")){
-                Options options=new Options();
-                options.inPreferredConfig=Bitmap.Config.RGB_565;
-                options.inScaled=false;
-                b=BitmapFactory.decodeStream(in,null,options);
-            }catch(Exception ignored){}
-        }
-        artwork=b;
-        if(previous!=null && previous!=b && !previous.isRecycled())previous.recycle();
+    private static Bitmap readAsset(Context context,String name,boolean opaque){
+        try(InputStream in=context.getAssets().open(name)){
+            BitmapFactory.Options options=new BitmapFactory.Options();
+            options.inPreferredConfig=opaque?Bitmap.Config.RGB_565:Bitmap.Config.ARGB_8888;
+            options.inScaled=false;
+            return BitmapFactory.decodeStream(in,null,options);
+        }catch(Exception ignored){return null;}
     }
-    boolean available(){return artwork!=null && !artwork.isRecycled();}
-    void draw(Canvas canvas,float width,float height,long time,int dim){
-        if(!available())return;
-        int sw=artwork.getWidth(),sh=artwork.getHeight();
-        float aspect=width/height;
-        float imageAspect=sw/(float)sh;
-        // 16:9 and 16:10 tablet modes: center crop without distortion.
-        int cropW=sw,cropH=sh;
-        if(imageAspect>aspect)cropW=(int)(sh*aspect);
-        else cropH=(int)(sw/aspect);
-        float movement=(float)Math.sin(time*.0001)*3.0f;
-        int left=Math.round((sw-cropW)/2f+movement);
-        int top=(sh-cropH)/2;
-        left=Math.max(0,Math.min(sw-cropW,left));
-        source.set(left,top,left+cropW,top+cropH);
-        dest.set(0,0,width,height);
+    private static Bitmap readCustom(File file){
+        if(!file.isFile())return null;
+        try{
+            BitmapFactory.Options bounds=new BitmapFactory.Options();
+            bounds.inJustDecodeBounds=true;
+            BitmapFactory.decodeFile(file.getAbsolutePath(),bounds);
+            if(bounds.outWidth<256 || bounds.outHeight<256 ||
+               bounds.outWidth>12000 || bounds.outHeight>12000)return null;
+            BitmapFactory.Options options=new BitmapFactory.Options();
+            options.inPreferredConfig=Bitmap.Config.RGB_565;
+            options.inScaled=false;
+            options.inSampleSize=1;
+            while(Math.max(bounds.outWidth,bounds.outHeight)/options.inSampleSize>2200)
+                options.inSampleSize*=2;
+            return BitmapFactory.decodeFile(file.getAbsolutePath(),options);
+        }catch(Exception ignored){return null;}
+    }
+    void reload(Context context){
+        Bitmap newArt=readCustom(new File(context.getFilesDir(),CUSTOM_FILE));
+        Bitmap[] newLayers=new Bitmap[ASSETS.length];
+        boolean layered=false;
+        if(newArt==null){
+            layered=true;
+            for(int i=0;i<ASSETS.length;i++){
+                newLayers[i]=readAsset(context,ASSETS[i],i==0);
+                if(newLayers[i]==null)layered=false;
+            }
+            if(!layered){
+                for(Bitmap b:newLayers)if(b!=null)b.recycle();
+                newLayers=new Bitmap[ASSETS.length];
+                newArt=readAsset(context,"moonlake_v2.png",true);
+            }
+        }
+        Bitmap old=artwork;
+        artwork=newArt;
+        for(int i=0;i<layers.length;i++){
+            Bitmap prev=layers[i];
+            layers[i]=newLayers[i];
+            if(prev!=null && prev!=layers[i] && !prev.isRecycled())prev.recycle();
+        }
+        parallax=layered;
+        if(old!=null && old!=artwork && !old.isRecycled())old.recycle();
+    }
+    boolean available(){return (artwork!=null&&!artwork.isRecycled()) ||
+        (parallax&&layers[0]!=null&&!layers[0].isRecycled());}
+
+    private void drawBitmap(Canvas canvas,Bitmap bitmap,float width,float height,
+                            float moveX,float moveY,float overscan,int alpha){
+        if(bitmap==null || bitmap.isRecycled())return;
+        int sw=bitmap.getWidth(),sh=bitmap.getHeight();
+        double imageAspect=sw/(double)sh,viewportAspect=width/(double)height;
+        int cw=sw,ch=sh;
+        if(imageAspect>viewportAspect)cw=(int)Math.ceil(sh*viewportAspect);
+        else ch=(int)Math.ceil(sw/viewportAspect);
+        cw=Math.max(1,Math.min(sw,cw));
+        ch=Math.max(1,Math.min(sh,ch));
+        int sx=Math.max(0,Math.min(sw-cw,
+            Math.round((sw-cw)/2f+moveX)));
+        int sy=Math.max(0,Math.min(sh-ch,
+            Math.round((sh-ch)/2f+moveY)));
+        source.set(sx,sy,sx+cw,sy+ch);
+        dest.set(-overscan,-overscan,width+overscan,height+overscan);
         paint.setShader(null);
         paint.setColor(Color.WHITE);
+        paint.setAlpha(alpha);
+        canvas.drawBitmap(bitmap,source,dest,paint);
         paint.setAlpha(255);
-        canvas.drawBitmap(artwork,source,dest,paint);
-        // A subtle top-to-bottom veil keeps gameplay text and note lanes readable.
+    }
+    void draw(Canvas canvas,float width,float height,long time,int dim){
+        if(!available())return;
+        float slow=(float)Math.sin(time*.000087);
+        float fast=(float)Math.sin(time*.00012+1.4f);
+        if(parallax){
+            drawBitmap(canvas,layers[0],width,height,-slow*1.3f,0,1.5f,255);
+            drawBitmap(canvas,layers[1],width,height,-slow*2.8f,0,3.1f,255);
+            drawBitmap(canvas,layers[2],width,height,slow*1.8f,0,2f,255);
+            // Mist stays semi-transparent; never completely obscures the lane.
+            drawBitmap(canvas,layers[3],width,height,fast*12.0f,0,12.5f,
+                Math.round(55+17*(.5f+.5f*fast)));
+            drawBitmap(canvas,layers[4],width,height,slow*5.0f,0,6.0f,255);
+        }else{
+            // Custom standalone artwork is not combined with unrelated generated
+            // ruins or flowers. It may already contain those objects.
+            drawBitmap(canvas,artwork,width,height,slow*1.2f,0,2.0f,255);
+        }
         int w=Math.round(width),h=Math.round(height);
         if(veil==null || w!=lastW || h!=lastH){
             lastW=w;lastH=h;
@@ -86,12 +134,12 @@ final class ScenicBackdrop {
                 new float[]{0,.28f,.60f,1},Shader.TileMode.CLAMP);
         }
         paint.setShader(veil);
+        paint.setColor(Color.WHITE);
         canvas.drawRect(0,0,width,height,paint);
         paint.setShader(null);
         int opacity=(int)(StageSettings.dim(dim)*1.35f);
         paint.setColor(Color.argb(Math.max(0,Math.min(255,opacity)),5,11,23));
         canvas.drawRect(0,0,width,height,paint);
-        // Rare shallow-depth dust glimmers, slow and physically subtle.
         for(int i=0;i<17;i++){
             double seed=i*31.79;
             float x=(float)((.06+.88*fract(Math.sin(seed+1.1)*7271.1))*width);
