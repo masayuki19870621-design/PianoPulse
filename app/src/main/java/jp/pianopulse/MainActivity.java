@@ -1250,6 +1250,7 @@ public final class MainActivity extends Activity {
         @Override public boolean onTouchEvent(MotionEvent event) {
             int action=event.getActionMasked(),i=event.getActionIndex();
             if(action==MotionEvent.ACTION_CANCEL){
+                menuPressedSong=-1;
                 if(mode==1 && chart!=null)chart.cancelAll();
                 clear();invalidate();return true;
             }
@@ -1261,11 +1262,34 @@ public final class MainActivity extends Activity {
                     releaseTouch(event,i);
                 return true;
             }
-            if(action==MotionEvent.ACTION_DOWN)requireNewTap=false;
+            if(action==MotionEvent.ACTION_DOWN){
+                requireNewTap=false;
+                if(mode==0){
+                    float tx=event.getX(0)-x0,ty=event.getY(0)-y0;
+                    menuPressedSong=-1;
+                    for(int j=0;j<3;j++)
+                        if(songButtons[j].contains(tx,ty))menuPressedSong=j;
+                    invalidate();
+                }
+                return true;
+            }
+            if(action==MotionEvent.ACTION_MOVE && mode==0){
+                float tx=event.getX(0)-x0,ty=event.getY(0)-y0;
+                int next=-1;
+                for(int j=0;j<3;j++)
+                    if(songButtons[j].contains(tx,ty))next=j;
+                if(next!=menuPressedSong){menuPressedSong=next;invalidate();}
+                return true;
+            }
             if(action!=MotionEvent.ACTION_UP || requireNewTap)return true;
             float x=event.getX(i)-x0,y=event.getY(i)-y0;
             if(mode==0){
-                for(int j=0;j<3;j++) if(songButtons[j].contains(x,y)){begin(j);return true;}
+                int pressed=menuPressedSong;
+                menuPressedSong=-1;
+                for(int j=0;j<3;j++)
+                    if(pressed==j && songButtons[j].contains(x,y)){
+                        begin(j);return true;
+                    }
                 if(importButton.contains(x,y)){MainActivity.this.importOrReplay();return true;}
                 if(practice.contains(x,y)){
                     clear();resetPerformance();mode=2;invalidate();
