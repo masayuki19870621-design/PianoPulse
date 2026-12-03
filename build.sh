@@ -16,6 +16,8 @@ java -Djava.awt.headless=true -cp "$OUT/tools" GenerateScenery \
   app/src/main/assets/moonlake_v2.png
 java -Djava.awt.headless=true -cp "$OUT/tools" GenerateNoteTextures \
   app/src/main/assets
+javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/GeneratedAssetTest.java
+java -Djava.awt.headless=true -cp "$OUT/tools" GeneratedAssetTest app/src/main/assets
 "$TOOLS/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$TOOLS/aapt2" link -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml \
   --version-code 12 --version-name 2.1.0 -A app/src/main/assets -0 wav \
