@@ -11,6 +11,8 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import java.io.InputStream;
+import java.io.File;
+import android.graphics.BitmapFactory.Options;
 
 /**
  * Independent landscape bitmap layer. Loaded once and reused for all frames.
@@ -20,20 +22,40 @@ final class ScenicBackdrop {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final Rect source=new Rect();
     private final RectF dest=new RectF();
-    private final Bitmap artwork;
+    static final String CUSTOM_FILE="moonlake-custom-image";
+    private Bitmap artwork;
     private LinearGradient veil;
     private int lastW=-1,lastH=-1;
-    ScenicBackdrop(Context context){
-        Bitmap b=null;
-        try(InputStream in=context.getAssets().open("moonlake_v2.png")){
-            BitmapFactory.Options options=new BitmapFactory.Options();
-            options.inPreferredConfig=Bitmap.Config.RGB_565;
-            options.inScaled=false;
-            b=BitmapFactory.decodeStream(in,null,options);
-        }catch(Exception ignored){
-            // The generated artwork may be missing in a local developer build.
+    ScenicBackdrop(Context context){reload(context);}
+    void reload(Context context){
+        Bitmap previous=artwork,b=null;
+        File custom=new File(context.getFilesDir(),CUSTOM_FILE);
+        if(custom.isFile()){
+            try{
+                Options bounds=new Options();
+                bounds.inJustDecodeBounds=true;
+                BitmapFactory.decodeFile(custom.getAbsolutePath(),bounds);
+                if(bounds.outWidth>=256 && bounds.outHeight>=256){
+                    Options options=new Options();
+                    options.inPreferredConfig=Bitmap.Config.RGB_565;
+                    options.inScaled=false;
+                    options.inSampleSize=1;
+                    while(Math.max(bounds.outWidth,bounds.outHeight)/options.inSampleSize>2200)
+                        options.inSampleSize*=2;
+                    b=BitmapFactory.decodeFile(custom.getAbsolutePath(),options);
+                }
+            }catch(Exception ignored){}
+        }
+        if(b==null){
+            try(InputStream in=context.getAssets().open("moonlake_v2.png")){
+                Options options=new Options();
+                options.inPreferredConfig=Bitmap.Config.RGB_565;
+                options.inScaled=false;
+                b=BitmapFactory.decodeStream(in,null,options);
+            }catch(Exception ignored){}
         }
         artwork=b;
+        if(previous!=null && previous!=b && !previous.isRecycled())previous.recycle();
     }
     boolean available(){return artwork!=null && !artwork.isRecycled();}
     void draw(Canvas canvas,float width,float height,long time,int dim){
