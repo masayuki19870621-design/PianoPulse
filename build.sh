@@ -13,6 +13,9 @@ mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/tools"
 rm -rf "$ASSET_OUT"
 mkdir -p "$ASSET_OUT"
 python3 tests/generate-tones.py "$ASSET_OUT"
+# Pinned, CC0-licensed acoustic piano recordings. Build fails rather than
+# silently shipping a poor synthetic-only release when a sample is unavailable.
+python3 tools/build_real_piano.py "$ASSET_OUT"
 # Build the independent scenery bitmap once, not every animation frame.
 javac --release 8 -encoding UTF-8 -d "$OUT/tools" \
   tools/GenerateScenery.java tools/GenerateNoteTextures.java tools/GenerateHudAccents.java
@@ -45,7 +48,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/GeneratedAssetTest.java
 java -Djava.awt.headless=true -cp "$OUT/tools" GeneratedAssetTest "$ASSET_OUT"
 "$TOOLS/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$TOOLS/aapt2" link -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml \
-  --version-code 23 --version-name 2.12.0 -A "$ASSET_OUT" -0 wav \
+  --version-code 24 --version-name 2.13.0 -A "$ASSET_OUT" -0 wav \
   -o "$OUT/unsigned.apk" "$OUT/res.zip"
 # Verify APK contains all four independent bundled artwork PNGs.
 python3 - "$OUT/unsigned.apk" <<'PY'
@@ -65,6 +68,11 @@ with ZipFile(apk_path) as apk:
                      "assets/key_white.png", "assets/note0.wav"):
         if required not in names:
             raise SystemExit("Generated asset missing: " + required)
+    for k in range(24):
+        for layer in ("soft", "strong"):
+            path = "assets/piano_%02d_%s.wav" % (k, layer)
+            if path not in names:
+                raise SystemExit("Recorded piano sample missing: " + path)
 print("PASS: APK contains the expected fresh generated assets")
 PY
 javac --release 8 -encoding UTF-8 -cp "$PLATFORM" -d "$OUT/classes" app/src/main/java/jp/pianopulse/*.java
@@ -84,11 +92,11 @@ if [[ ! -f "$KEY" ]]; then
 fi
 "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias "${PIANOPULSE_KEY_ALIAS:-pianopulse}" \
   --ks-pass "pass:${PIANOPULSE_STOREPASS:-android}" --key-pass "pass:${PIANOPULSE_KEYPASS:-android}" \
-  --out "$OUT/PianoPulse-v2.12.0.apk" "$OUT/aligned.apk"
-"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.12.0.apk"
+  --out "$OUT/PianoPulse-v2.13.0.apk" "$OUT/aligned.apk"
+"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.13.0.apk"
 
 # Record the SIGNING FINGERPRINT in artifact output (never a private key).
-"$TOOLS/apksigner" verify --print-certs "$OUT/PianoPulse-v2.12.0.apk" > "$OUT/signing-cert-details.txt"
+"$TOOLS/apksigner" verify --print-certs "$OUT/PianoPulse-v2.13.0.apk" > "$OUT/signing-cert-details.txt"
 if [[ -n "${PIANOPULSE_KEYSTORE:-}" ]]; then
   printf 'Mode: persistent signing keystore supplied through CI or local environment\n' > "$OUT/signing-info.txt"
 else

@@ -2,6 +2,17 @@
 
 ピアノの鍵盤を使った独立Androidリズムゲーム。
 
+## v2.13.0：本物のピアノ録音音源に切り替え（高音質化）
+
+- 以前は22.05kHz／モノラル／約0.48秒の合成音12種類を流用。新バージョンは**C4〜B5の24鍵を個別に録音したピアノ音**に変更。
+- Meta Open Sound / Meta Piano（CC0 1.0のアップライトピアノ録音）から、各鍵の弱い打鍵と強い打鍵を使用。計48個の音源。<https://github.com/facebookincubator/Meta-open-sound/tree/main/systems/instruments/meta-piano>
+- 元音源のSHA-256を全48ファイルで検証し、44.1kHz・16bit・ステレオのWAVへ変換。2.7秒の余韻を設け、末尾をフェードアウト。音源はAPK内に標準搭載（追加の音源ZIPは不要）。
+- 鍵盤を叩くと強い録音、控えめな操作や伴奏は柔らかな録音を使用。SoundPool同時再生枠を24へ拡張。連打時の不必要な急停止を抑制。
+- 読み込み中の短時間だけ、既存の合成音を代替利用。音程・判定・譜面・背景は変更なし。
+- 音源は**録音されたアップライトピアノ**。コンサートグランドの音色と同一ではない。音のリリースは固定長で、ペダルやキーを離したときの減衰制御は未実装。
+- ビルド時に録音素材をダウンロードするためネットワークとffmpegが必要。ライセンスと録音元を `docs/PIANO_AUDIO_V213.md` に明記。
+- 11インチ実機のスピーカー／Bluetoothでの音質とレイテンシは今後の確認項目。以前のAPKと署名が異なる場合はデータをバックアップして入れ替えてください。
+
 ## v2.12.0：月湖4レイヤー背景をAPKに標準同梱（ZIP不要）
 
 - Androidの11インチ16:10横画面向けに、scene / water / fog / foreground の1600×1000 PNG 4枚を、通常のGitHub Actionsビルドでも同梱。
@@ -265,7 +276,7 @@ bash test.sh
 ANDROID_HOME=/path/to/android-sdk bash build.sh
 ```
 
-出力: `build/PianoPulse-v2.12.0.apk`（Android 6.0以上）。
+出力: `build/PianoPulse-v2.13.0.apk`（Android 6.0以上）。
 GitHub Actionsの「Build PianoPulse APK」でもテストとAPKビルドが行われ、APKがartifactとして添付されます。
 
 注意: APKはテスト用署名です。署名鍵を毎回生成すると既存版に上書きインストールできないため、その場合は旧版のデータをバックアップ後にアンインストールしてからインストールしてください。正式な固定署名鍵はGitHub Secrets等の安全な方法で別途管理が必要です。
