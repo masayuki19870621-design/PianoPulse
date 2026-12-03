@@ -97,14 +97,20 @@ jobs:
             adb shell am start -n jp.pianopulse/.MainActivity
             sleep 4
             adb exec-out screencap -p > preview-screenshots/01-menu.png
-            # 1600 x 1000 landscape: first song card is in the right column.
+            # Verify the dense 11-inch 5-row settings layout too.
+            adb shell input tap 1160 720
+            sleep 1
+            adb exec-out screencap -p > preview-screenshots/02-settings.png
+            adb shell input tap 765 878
+            sleep 1
+            # First song card on the right side of 1600x1000 landscape.
             adb shell input tap 1150 175
             sleep 4
-            adb exec-out screencap -p > preview-screenshots/02-play.png
+            adb exec-out screencap -p > preview-screenshots/03-play.png
             # Tap within the actual diamond hitbox on a 1536-pixel-wide emulator.
             adb shell input tap 1505 53
             sleep 2
-            adb exec-out screencap -p > preview-screenshots/03-paused.png
+            adb exec-out screencap -p > preview-screenshots/04-paused.png
             adb shell dumpsys activity activities > preview-screenshots/activity-state.txt
       - name: Upload emulator screenshot checks
         if: always()
