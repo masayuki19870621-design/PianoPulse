@@ -205,16 +205,52 @@ public final class GenerateScenery {
             rect(x,y,1,1,c(value,value,value,rng.nextInt(9)));
         }
     }
+    /** Erase to true transparency between compositing passes. */
+    static void clear(){
+        g.setComposite(AlphaComposite.Clear);
+        g.fillRect(0,0,W,H);
+        g.setComposite(AlphaComposite.SrcOver);
+        g.setPaint(Color.WHITE);
+    }
+    static void save(String file) throws Exception{
+        File target=new File(file);
+        if(target.getParentFile()!=null)target.getParentFile().mkdirs();
+        if(!ImageIO.write(art,"png",target))
+            throw new IllegalStateException("PNG encoder unavailable");
+        System.out.println("Generated "+target.getName()+" ("+target.length()+" bytes)");
+    }
+    static void mist(){
+        // Transparent, blended vapour (no opaque flat rectangles).
+        for(int i=0;i<150;i++){
+            double x=rng.nextDouble()*W;
+            double y=330+rng.nextDouble()*260;
+            double rw=110+rng.nextDouble()*360;
+            double rh=14+rng.nextDouble()*42;
+            float a=.10f+(float)rng.nextDouble()*.17f;
+            Color tint=i%3==0?c(138,171,196):c(181,203,207);
+            g.setPaint(new RadialGradientPaint(
+                new Point2D.Double(x,y),(float)rw,
+                new float[]{0,.3f,.72f,1},
+                new Color[]{c(tint.getRed(),tint.getGreen(),tint.getBlue(),(int)(a*25)),
+                    c(tint.getRed(),tint.getGreen(),tint.getBlue(),(int)(a*17)),
+                    c(tint.getRed(),tint.getGreen(),tint.getBlue(),(int)(a*5)),
+                    c(tint.getRed(),tint.getGreen(),tint.getBlue(),0)}));
+            g.fill(new Ellipse2D.Double(x-rw,y-rh,rw*2,rh*2));
+        }
+    }
     public static void main(String[] args) throws Exception{
         if(args.length!=1)throw new IllegalArgumentException("Need PNG output path");
         g=art.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_RENDERING,RenderingHints.VALUE_RENDER_QUALITY);
-        sky();ruins();water();foreground();texture();g.dispose();
-        File f=new File(args[0]);
-        File parent=f.getParentFile();
-        if(parent!=null)parent.mkdirs();
-        if(!ImageIO.write(art,"png",f))throw new IllegalStateException("PNG encoder unavailable");
-        System.out.println("Generated "+f.getPath()+" ("+f.length()+" bytes)");
+        sky();ruins();water();foreground();texture();
+        save(args[0]); // Backward-compatible single image for older builds.
+        File folder=new File(args[0]).getAbsoluteFile().getParentFile();
+        clear();sky();save(new File(folder,"moonlake_sky.png").getPath());
+        clear();ruins();save(new File(folder,"moonlake_ruins.png").getPath());
+        clear();water();save(new File(folder,"moonlake_water.png").getPath());
+        clear();mist();save(new File(folder,"moonlake_mist.png").getPath());
+        clear();foreground();save(new File(folder,"moonlake_foreground.png").getPath());
+        g.dispose();
     }
 }
