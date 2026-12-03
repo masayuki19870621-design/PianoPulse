@@ -80,3 +80,11 @@ The SampleLoadTracker makes asynchronous SoundPool decoder completion race-free
 even when the first (C4 strong) callback happens before load() assigns its ID.
 On-device comparison should check C4/C#4/E4 in both quiet and strong taps,
 plus an entire two-octave chromatic run and simultaneous chords.
+
+## v2.16.1 targeted tuning
+
+Reduce the lowest C4 special boost to x1.03 for strong and x1.16 for
+soft, with subtle 785Hz (+1.5dB) and 1570Hz (+0.5dB) partial presence.
+Offline comparison of generated WAVs showed that the earlier stronger EQ
+would have made C4 markedly louder than C#4. This adjustment keeps the
+low-note support while reducing adjacent-key jumps.

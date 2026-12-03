@@ -149,11 +149,11 @@ def balance_attack(ffmpeg: str, dest: pathlib.Path, key: int, layer: str) -> Non
     # The lowest C is often the least audible on small tablet speakers,
     # even when its raw PCM peak is high. Emphasize its useful harmonics.
     if key == 0:
-        gain = max(gain, 1.35 if layer == "strong" else 1.50)
+        gain = max(gain, 1.03 if layer == "strong" else 1.16)
     effects = ["volume=%.4f" % gain]
     if key == 0:
-        effects += ["equalizer=f=785:t=q:w=0.95:g=3.5",
-                    "equalizer=f=1570:t=q:w=1.0:g=2.0"]
+        effects += ["equalizer=f=785:t=q:w=0.95:g=1.5",
+                    "equalizer=f=1570:t=q:w=1.0:g=0.5"]
     elif key <= 2:
         effects += ["equalizer=f=840:t=q:w=1.0:g=1.0"]
     effects += ["alimiter=limit=0.94:level=0:latency=1"]
