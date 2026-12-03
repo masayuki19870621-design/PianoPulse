@@ -67,6 +67,27 @@ public final class GestureTest {
         slide.advance(sn.until);
         yes(sn.verdict==1,"slide completes with finger at target");
 
+        // The last MOVE may be dispatched at precisely the SLIDE endpoint.
+        // Judge the arrived target, not the stale location before that MOVE.
+        Chart slideAtBoundary=new Chart(2);
+        Chart.Note boundary=find(slideAtBoundary,Chart.Note.SLIDE);
+        yes(slideAtBoundary.press(44,boundary.key,boundary.at)==5,
+            "boundary slide starts");
+        slideAtBoundary.move(44,boundary.key,boundary.at+120);
+        slideAtBoundary.move(44,boundary.targetKey,boundary.until);
+        yes(boundary.verdict==1,
+            "arriving at destination exactly at end succeeds");
+        yes(slideAtBoundary.activeCount()==0,
+            "boundary-completed slide releases active pointer");
+        Chart slideTooLate=new Chart(2);
+        Chart.Note expired=find(slideTooLate,Chart.Note.SLIDE);
+        yes(slideTooLate.press(45,expired.key,expired.at)==5,
+            "expired slide starts");
+        slideTooLate.advance(expired.until);
+        slideTooLate.move(45,expired.targetKey,expired.until+1);
+        yes(expired.verdict==4,
+            "already-expired slide does not become a hit retroactively");
+
         Chart stationary=new Chart(2);
         Chart.Note staticSlide=find(stationary,Chart.Note.SLIDE);
         yes(stationary.press(20,staticSlide.key,staticSlide.at)==5,"still slide starts");
