@@ -24,7 +24,7 @@ import android.util.SparseIntArray;
 import android.view.*;
 
 public final class MainActivity extends Activity {
-    private static final int PICK_MEDIA = 301;
+    private static final int PICK_MEDIA=301, PICK_BACKGROUND=302;
     private final ExecutorService importWorker=Executors.newSingleThreadExecutor();
     private File importedFile;
     private String importedTitle="取り込んだ曲";
@@ -83,6 +83,71 @@ public final class MainActivity extends Activity {
             videoTexture!=null && videoTexture.isAvailable(),videoFrameReady);
     }
 
+    private void pickBackground(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("image/*");
+        try{startActivityForResult(i,PICK_BACKGROUND);}
+        catch(Exception error){
+            Toast.makeText(this,"画像を選択できません: "+error.getMessage(),
+                Toast.LENGTH_LONG).show();
+        }
+    }
+    private void importBackground(Uri uri){
+        importWorker.execute(()->{
+            File staged=new File(getCacheDir(),"pianopulse-artwork-pending");
+            try{
+                try(InputStream in=getContentResolver().openInputStream(uri);
+                    OutputStream out=new BufferedOutputStream(new FileOutputStream(staged))){
+                    if(in==null)throw new IOException("画像を開けません");
+                    byte[] buffer=new byte[64*1024];
+                    int n;long bytes=0;
+                    while((n=in.read(buffer))!=-1){
+                        bytes+=n;
+                        if(bytes>10L*1024*1024)
+                            throw new IOException("背景画像は10MB以下を選んでください");
+                        out.write(buffer,0,n);
+                    }
+                }
+                BitmapFactory.Options check=new BitmapFactory.Options();
+                check.inJustDecodeBounds=true;
+                BitmapFactory.decodeFile(staged.getAbsolutePath(),check);
+                if(check.outWidth<256 || check.outHeight<256 ||
+                    check.outWidth>12000 || check.outHeight>12000)
+                    throw new IOException("対応する画像は256px以上、12000px以下です");
+                File destination=new File(getFilesDir(),ScenicBackdrop.CUSTOM_FILE);
+                if(destination.exists() && !destination.delete())
+                    throw new IOException("以前の画像を更新できません");
+                if(!staged.renameTo(destination)){
+                    try(InputStream in=new FileInputStream(staged);
+                        OutputStream out=new FileOutputStream(destination)){
+                        byte[] buffer=new byte[64*1024];int n;
+                        while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+                    }
+                }
+                runOnUiThread(()->{
+                    game.stage.reloadBackdrop(this);
+                    game.invalidate();
+                    Toast.makeText(this,"背景画像を適用しました",Toast.LENGTH_SHORT).show();
+                });
+            }catch(Exception error){
+                final String message=error.getMessage();
+                runOnUiThread(()->Toast.makeText(this,
+                    "背景を読み込めません: "+message,Toast.LENGTH_LONG).show());
+            }finally{staged.delete();}
+        });
+    }
+    private void resetBackground(){
+        File custom=new File(getFilesDir(),ScenicBackdrop.CUSTOM_FILE);
+        if(custom.exists() && !custom.delete()){
+            Toast.makeText(this,"背景を削除できません",Toast.LENGTH_LONG).show();
+            return;
+        }
+        game.stage.reloadBackdrop(this);
+        game.invalidate();
+        Toast.makeText(this,"初期背景へ戻しました",Toast.LENGTH_SHORT).show();
+    }
+
     /** Accept Android audio and video containers; copy to a private, seekable local file. */
     private void pickSongFile() {
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -101,6 +166,11 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==PICK_BACKGROUND){
+            if(result==RESULT_OK && data!=null && data.getData()!=null)
+                importBackground(data.getData());
+            return;
+        }
         if(request!=PICK_MEDIA || result!=RESULT_OK || data==null || data.getData()==null)return;
         Uri uri=data.getData();
         String label=fileLabel(uri);
@@ -398,6 +468,7 @@ public final class MainActivity extends Activity {
         final RectF videoMinus=new RectF(),videoPlus=new RectF();
         final RectF keysMinus=new RectF(),keysPlus=new RectF();
         final RectF layoutMinus=new RectF(),layoutPlus=new RectF();
+        final RectF customBackgroundButton=new RectF(),resetBackgroundButton=new RectF();
         final RectF speedMinus=new RectF(), speedPlus=new RectF(),
             effectMinus=new RectF(),effectPlus=new RectF(),
             dimMinus=new RectF(),dimPlus=new RectF();
@@ -712,8 +783,12 @@ public final class MainActivity extends Activity {
                 keysMinus,keysPlus);
             settingRowAt(c,rx,sy+gap*2,bw,"24鍵の表示",
                 stackedKeyboard?"上下2段":"横一列",layoutMinus,layoutPlus);
+            button(c,customBackgroundButton,rx,sy+gap*3,bw*.63f,40*dp,
+                "背景画像を選ぶ",true);
+            button(c,resetBackgroundButton,rx+bw*.65f,sy+gap*3,bw*.35f,40*dp,
+                "初期背景",false);
             left(c,"11インチ横画面では24鍵の横一列がおすすめです。",
-                rx,sy+gap*3+25*dp,12*dp,SUB);
+                rx,sy+gap*3+61*dp,11*dp,SUB);
             button(c,settingsBack,w*.37f,h-66*dp,w*.26f,42*dp,
                 "曲選択へ戻る",true);
         }
@@ -924,7 +999,13 @@ public final class MainActivity extends Activity {
                 if(practice.contains(x,y)){clear(); mode=2; invalidate();}
                 else if(settingsButton.contains(x,y)){mode=5;invalidate();}
             } else if(mode==5){
-                if(settingsBack.contains(x,y))menu();
+                if(customBackgroundButton.contains(x,y)){
+                    MainActivity.this.pickBackground();
+                    return true;
+                } else if(resetBackgroundButton.contains(x,y)){
+                    MainActivity.this.resetBackground();
+                    return true;
+                } else if(settingsBack.contains(x,y))menu();
                 else if(speedMinus.contains(x,y)||speedPlus.contains(x,y)){
                     visualSpeed=StageSettings.speed(visualSpeed+(speedPlus.contains(x,y)?10:-10));
                     prefs.edit().putInt("visualSpeed",visualSpeed).apply();invalidate();
