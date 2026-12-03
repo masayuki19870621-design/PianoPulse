@@ -20,6 +20,7 @@ final class StageRenderer {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final ScenicBackdrop scenery;
     StageRenderer(Context context){scenery=new ScenicBackdrop(context);}
+    void reloadBackdrop(Context context){scenery.reload(context);}
     private final RectF rect=new RectF();
     private final Path path=new Path();
     private final Typeface labels=Typeface.create("sans-serif-medium",Typeface.NORMAL);
