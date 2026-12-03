@@ -26,7 +26,8 @@ import android.util.SparseIntArray;
 import android.view.*;
 
 public final class MainActivity extends Activity {
-    private static final int PICK_MEDIA=301, PICK_BACKGROUND=302, PICK_LAYER_PACK=303;
+    private static final int PICK_MEDIA=301, PICK_BACKGROUND=302, PICK_LAYER_PACK=303,
+        EXPORT_BACKUP=304, IMPORT_BACKUP=305;
     private final ExecutorService importWorker=Executors.newSingleThreadExecutor();
     private File importedFile;
     private String importedTitle="取り込んだ曲";
@@ -85,6 +86,92 @@ public final class MainActivity extends Activity {
             videoTexture!=null && videoTexture.isAvailable(),videoFrameReady);
     }
 
+    private void exportBackup(){
+        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_TITLE,BackupCodec.FILE_NAME);
+        try{startActivityForResult(intent,EXPORT_BACKUP);}
+        catch(Exception error){
+            Toast.makeText(this,"バックアップ保存先を開けません: "+
+                error.getMessage(),Toast.LENGTH_LONG).show();
+        }
+    }
+    private void pickRestoreBackup(){
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        try{startActivityForResult(intent,IMPORT_BACKUP);}
+        catch(Exception error){
+            Toast.makeText(this,"バックアップを選択できません: "+
+                error.getMessage(),Toast.LENGTH_LONG).show();
+        }
+    }
+    private void saveBackup(Uri uri){
+        importWorker.execute(()->{
+            try(OutputStream out=getContentResolver().openOutputStream(uri,"w")){
+                if(out==null)throw new IOException("保存先が開けません");
+                int count=BackupCodec.write(out,
+                    getSharedPreferences("pulse",MODE_PRIVATE).getAll());
+                runOnUiThread(()->Toast.makeText(this,
+                    "バックアップを保存しました（"+count+"項目）",
+                    Toast.LENGTH_LONG).show());
+            }catch(Exception error){
+                final String reason=error.getMessage();
+                runOnUiThread(()->Toast.makeText(this,
+                    "バックアップ保存失敗: "+reason,Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+    private void restoreBackup(Uri uri){
+        importWorker.execute(()->{
+            try(InputStream in=getContentResolver().openInputStream(uri)){
+                if(in==null)throw new IOException("バックアップを開けません");
+                // Parse and validate the ENTIRE archive before showing
+                // confirmation. No partial modifications on corrupted data.
+                Map<String,Object> restored=BackupCodec.read(in);
+                int charts=0,records=restored.size();
+                for(String key:restored.keySet())
+                    if(BackupCodec.isEdited(key))charts++;
+                final int edited=charts;
+                runOnUiThread(()->new AlertDialog.Builder(this)
+                    .setTitle("バックアップの復元")
+                    .setMessage("設定・自己ベスト・編集譜面を上書き/統合します。\n"+
+                        records+"項目（編集譜面"+edited+"件）。\n\n"+
+                        "音源や動画は含まれません。以前の曲は同じファイルを"+
+                        "再度取り込んでください。")
+                    .setNegativeButton("キャンセル",null)
+                    .setPositiveButton("復元する",(dialog,which)->{
+                        SharedPreferences.Editor editor=
+                            getSharedPreferences("pulse",MODE_PRIVATE).edit();
+                        for(Map.Entry<String,Object> item:restored.entrySet()){
+                            Object value=item.getValue();
+                            if(value instanceof String)
+                                editor.putString(item.getKey(),(String)value);
+                            else if(value instanceof Boolean)
+                                editor.putBoolean(item.getKey(),(Boolean)value);
+                            else if(value instanceof Integer)
+                                editor.putInt(item.getKey(),(Integer)value);
+                        }
+                        if(!editor.commit()){
+                            Toast.makeText(this,"復元を保存できませんでした",
+                                Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        importedEdits=new EditableChart[3];
+                        if(game!=null)game.reloadRestoredSettings();
+                        Toast.makeText(this,"復元完了："+records+"項目",
+                            Toast.LENGTH_LONG).show();
+                    }).show());
+            }catch(Exception error){
+                final String reason=error.getMessage();
+                runOnUiThread(()->new AlertDialog.Builder(this)
+                    .setTitle("バックアップを読み込めません")
+                    .setMessage(reason+"\n元のデータは変更していません。")
+                    .setPositiveButton("OK",null).show());
+            }
+        });
+    }
     private void pickBackground(){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -250,6 +337,16 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==EXPORT_BACKUP){
+            if(result==RESULT_OK && data!=null && data.getData()!=null)
+                saveBackup(data.getData());
+            return;
+        }
+        if(request==IMPORT_BACKUP){
+            if(result==RESULT_OK && data!=null && data.getData()!=null)
+                restoreBackup(data.getData());
+            return;
+        }
         if(request==PICK_BACKGROUND){
             if(result==RESULT_OK && data!=null && data.getData()!=null)
                 importBackground(data.getData());
@@ -562,7 +659,8 @@ public final class MainActivity extends Activity {
         final RectF keysMinus=new RectF(),keysPlus=new RectF();
         final RectF layoutMinus=new RectF(),layoutPlus=new RectF();
         final RectF customBackgroundButton=new RectF(),
-            layerPackButton=new RectF(),resetBackgroundButton=new RectF();
+            layerPackButton=new RectF(),resetBackgroundButton=new RectF(),
+            backupSaveButton=new RectF(),backupRestoreButton=new RectF();
         final RectF speedMinus=new RectF(),speedPlus=new RectF(),
             noteMinus=new RectF(),notePlus=new RectF(),
             pianoHeightMinus=new RectF(),pianoHeightPlus=new RectF(),
@@ -645,6 +743,21 @@ public final class MainActivity extends Activity {
             frameTiming.reset();
             renderQuality.reset();
             observedFrameWindow=0;
+        }
+        void reloadRestoredSettings(){
+            offset=StageSettings.offset(prefs.getInt("offset",0));
+            visualSpeed=StageSettings.speed(prefs.getInt("visualSpeed",100));
+            noteSize=StageSettings.noteSize(prefs.getInt("noteSize",100));
+            pianoHeight=StageSettings.keyboardHeight(prefs.getInt("pianoHeight",100));
+            effects=StageSettings.effect(prefs.getInt("effects",2));
+            backgroundDim=StageSettings.dim(prefs.getInt("backgroundDim",40));
+            videoEnabled=prefs.getBoolean("videoBackground",true);
+            keyboardKeys=prefs.getInt("keyboardKeys",24)==24?24:12;
+            stackedKeyboard=prefs.getBoolean("stackedKeyboard",false);
+            showFps=prefs.getBoolean("showFps",false);
+            autoQuality=prefs.getBoolean("autoQuality",true);
+            resetPerformance();
+            invalidate();
         }
         boolean lowDetail(){return autoQuality && renderQuality.reduced();}
         void silence() { for(int id:streams) if(id!=0)pool.stop(id); java.util.Arrays.fill(streams,0); nextStream=0; }
@@ -996,10 +1109,13 @@ public final class MainActivity extends Activity {
                 "レイヤーZIP",true);
             button(c,resetBackgroundButton,rx+bw*.72f,by,bw*.28f,40*dp,
                 "初期背景",false);
-            left(c,"ノーツの位置・採点は変えずに表示サイズだけ調整。",
-                lx,by+54*dp,11*dp,SUB);
-            left(c,"おすすめ：24鍵・横一列、鍵盤の高さ100%。",
-                rx,by+54*dp,11*dp,SUB);
+            float backupY=by+47*dp;
+            button(c,backupSaveButton,lx,backupY,bw*.49f,37*dp,
+                "バックアップ保存",true);
+            button(c,backupRestoreButton,lx+bw*.51f,backupY,bw*.49f,37*dp,
+                "バックアップ復元",false);
+            left(c,"音源は含まず、編集譜面・設定・スコアを保存。",
+                rx,by+64*dp,11*dp,SUB);
             button(c,settingsBack,w*.37f,h-66*dp,w*.26f,42*dp,
                 "曲選択へ戻る",true);
         }
@@ -1298,6 +1414,13 @@ public final class MainActivity extends Activity {
                 }
                 else if(settingsButton.contains(x,y)){mode=5;invalidate();}
             } else if(mode==5){
+                if(backupSaveButton.contains(x,y)){
+                    MainActivity.this.exportBackup();
+                    return true;
+                } else if(backupRestoreButton.contains(x,y)){
+                    MainActivity.this.pickRestoreBackup();
+                    return true;
+                }
                 if(autoQualityToggle.contains(x,y)){
                     autoQuality=!autoQuality;
                     prefs.edit().putBoolean("autoQuality",autoQuality).apply();
