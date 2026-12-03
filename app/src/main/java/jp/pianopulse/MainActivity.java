@@ -575,6 +575,8 @@ public final class MainActivity extends Activity {
         final int[] streams=new int[24];
         int nextStream;
         int mode; // 0 menu, 1 play, 2 practice, 3 result, 4 paused, 5 settings
+        int lastDrawnMode=-1;
+        long screenRevealAt;
         int song, offset, nextBeat;
         int importedDifficulty=ImportedChartBuilder.NORMAL;
         int visualSpeed, effects, backgroundDim;
@@ -740,6 +742,10 @@ public final class MainActivity extends Activity {
             w=available;
             if(w<10 || h<10)return;
             x0=getPaddingLeft()+(available-w)/2; y0=getPaddingTop();
+            if(mode!=lastDrawnMode){
+                lastDrawnMode=mode;
+                screenRevealAt=SystemClock.uptimeMillis();
+            }
             c.save(); c.translate(x0,y0);
             if(mode==0) drawMenu(c);
             else if(mode==3) drawResults(c);
@@ -788,6 +794,14 @@ public final class MainActivity extends Activity {
                     button(c,secondary,(w-bw)/2,h*.50f+59*dp,bw,47*dp,"曲選択へ",false);
                 }
                 if(mode==1 || mode==2) postInvalidateOnAnimation();
+            }
+            long revealAge=SystemClock.uptimeMillis()-screenRevealAt;
+            int veil=ScreenTransition.veilAlpha(revealAge,mode==1 || mode==2);
+            if(veil>0){
+                p.setShader(null);p.setStyle(Paint.Style.FILL);
+                p.setColor(android.graphics.Color.argb(veil,7,16,28));
+                c.drawRect(0,0,w,h,p);
+                postInvalidateOnAnimation();
             }
             c.restore();
             // Idle parallax refresh is intentionally slower than gameplay.
