@@ -221,7 +221,7 @@ public final class MainActivity extends Activity {
             return;
         }
         new ChartEditorUi(this,chart,ImportedChartBuilder.NAMES[difficulty],
-            importedWaveform,()->saveEdits(difficulty),
+            importedWaveform,importedFile,()->saveEdits(difficulty),
             ()->playEdited(difficulty),
             ()->showPreview(difficulty),
             ()->new AlertDialog.Builder(this).setTitle("編集内容を破棄")
