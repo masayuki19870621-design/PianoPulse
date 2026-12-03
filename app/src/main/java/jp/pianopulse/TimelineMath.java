@@ -24,13 +24,21 @@ final class TimelineMath {
         return clamp(snapped,0,durationMs-1);
     }
     static int yToKey(float y,float top,float height){
+        return yToKey(y,top,height,12);
+    }
+    static int yToKey(float y,float top,float height,int keys){
+        PianoKeys.validate(keys);
         if(height<=0)throw new IllegalArgumentException("invalid height");
-        int lane=(int)Math.floor((y-top)*12/height);
-        return Math.max(0,Math.min(11,11-lane));
+        int lane=(int)Math.floor((y-top)*keys/height);
+        return Math.max(0,Math.min(keys-1,keys-1-lane));
     }
     static float keyToY(int key,float top,float height){
-        if(key<0 || key>11 || height<=0)
+        return keyToY(key,top,height,12);
+    }
+    static float keyToY(int key,float top,float height,int keys){
+        PianoKeys.validate(keys);
+        if(key<0 || key>=keys || height<=0)
             throw new IllegalArgumentException("invalid key");
-        return top+(11-key+.5f)*height/12;
+        return top+(keys-1-key+.5f)*height/keys;
     }
 }
