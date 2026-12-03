@@ -1179,6 +1179,11 @@ public final class MainActivity extends Activity {
                 else if(speedMinus.contains(x,y)||speedPlus.contains(x,y)){
                     visualSpeed=StageSettings.speed(visualSpeed+(speedPlus.contains(x,y)?10:-10));
                     prefs.edit().putInt("visualSpeed",visualSpeed).apply();invalidate();
+                } else if(noteMinus.contains(x,y)||notePlus.contains(x,y)){
+                    noteSize=StageSettings.noteSize(noteSize+
+                        (notePlus.contains(x,y)?10:-10));
+                    prefs.edit().putInt("noteSize",noteSize).apply();
+                    invalidate();
                 } else if(effectMinus.contains(x,y)||effectPlus.contains(x,y)){
                     effects=StageSettings.effect(effects+(effectPlus.contains(x,y)?1:-1));
                     prefs.edit().putInt("effects",effects).apply();invalidate();
@@ -1199,6 +1204,11 @@ public final class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this,
                         keyboardKeys==24?"2オクターブ（C4～B5）":"1オクターブ（C4～B4）",
                         Toast.LENGTH_SHORT).show();
+                    invalidate();
+                } else if(pianoHeightMinus.contains(x,y)||pianoHeightPlus.contains(x,y)){
+                    pianoHeight=StageSettings.keyboardHeight(pianoHeight+
+                        (pianoHeightPlus.contains(x,y)?10:-10));
+                    prefs.edit().putInt("pianoHeight",pianoHeight).apply();
                     invalidate();
                 } else if(layoutMinus.contains(x,y)||layoutPlus.contains(x,y)){
                     stackedKeyboard=!stackedKeyboard;
