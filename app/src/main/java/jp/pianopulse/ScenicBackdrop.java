@@ -74,7 +74,7 @@ final class ScenicBackdrop {
         try(InputStream in=zip.getInputStream(e)){
             BitmapFactory.decodeStream(in,null,bounds);
         }
-        if(bounds.outWidth<640 || bounds.outHeight<400)throw new IOException("Art image resolution too low");
+        if(bounds.outWidth<640 || bounds.outHeight<360)throw new IOException("Art image resolution too low");
         BitmapFactory.Options options=new BitmapFactory.Options();
         options.inScaled=false;
         options.inPreferredConfig=opaque?Bitmap.Config.RGB_565:Bitmap.Config.ARGB_8888;
