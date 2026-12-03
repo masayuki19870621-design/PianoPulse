@@ -165,7 +165,8 @@ public final class MainActivity extends Activity {
         });
     }
     private String editedKey(int difficulty) {
-        return "edited-v2:"+importedHash+":"+difficulty;
+        return (game!=null && game.keyboardKeys==24?"edited-v3-24:":"edited-v2:")+
+            importedHash+":"+difficulty;
     }
     private boolean hasSavedEdits(int difficulty){
         return !importedHash.isEmpty() && getSharedPreferences("pulse",MODE_PRIVATE)
@@ -179,14 +180,16 @@ public final class MainActivity extends Activity {
         String stored=getSharedPreferences("pulse",MODE_PRIVATE)
             .getString(editedKey(difficulty),null);
         if(stored!=null){
-            try{chart=EditableChart.decode(stored,importedDuration);}
+            try{chart=EditableChart.decode(stored,importedDuration,
+                game==null?12:game.keyboardKeys);}
             catch(IllegalArgumentException ignored){
                 Toast.makeText(this,"保存譜面を読み込めず自動生成版を使用します。",
                     Toast.LENGTH_LONG).show();
             }
         }
         if(chart==null)
-            chart=EditableChart.generated(importedPitches,importedDuration,difficulty);
+            chart=EditableChart.generated(importedPitches,importedDuration,difficulty,
+                game==null?12:game.keyboardKeys);
         importedEdits[difficulty]=chart;
         return chart;
     }
@@ -196,7 +199,8 @@ public final class MainActivity extends Activity {
             .putString(editedKey(difficulty),chart.encode()).apply();
     }
     private void resetEdits(int difficulty){
-        importedEdits[difficulty]=EditableChart.generated(importedPitches,importedDuration,difficulty);
+        importedEdits[difficulty]=EditableChart.generated(
+            importedPitches,importedDuration,difficulty,game.keyboardKeys);
         getSharedPreferences("pulse",MODE_PRIVATE).edit()
             .remove(editedKey(difficulty)).apply();
     }
@@ -392,12 +396,13 @@ public final class MainActivity extends Activity {
             secondary = new RectF(), offsetMinus = new RectF(), offsetPlus = new RectF();
         final RectF settingsButton=new RectF(), settingsBack=new RectF();
         final RectF videoMinus=new RectF(),videoPlus=new RectF();
+        final RectF keysMinus=new RectF(),keysPlus=new RectF();
         final RectF speedMinus=new RectF(), speedPlus=new RectF(),
             effectMinus=new RectF(),effectPlus=new RectF(),
             dimMinus=new RectF(),dimPlus=new RectF();
         final SparseIntArray held = new SparseIntArray();
-        final int[] active = new int[12], samples = new int[12];
-        final long[] flash = new long[12];
+        final int[] active = new int[24], samples = new int[12];
+        final long[] flash = new long[24];
         final boolean[] loaded = new boolean[12];
         final SoundPool pool;
         final SharedPreferences prefs = getSharedPreferences("pulse", MODE_PRIVATE);
@@ -409,6 +414,7 @@ public final class MainActivity extends Activity {
         int song, offset, nextBeat;
         int importedDifficulty=ImportedChartBuilder.NORMAL;
         int visualSpeed, effects, backgroundDim;
+        int keyboardKeys;
         boolean videoEnabled;
         long start, frozen, feedbackAt;
         float w,h,x0,y0,margin,fieldTop,line,keysBottom;
@@ -436,6 +442,7 @@ public final class MainActivity extends Activity {
             effects=StageSettings.effect(prefs.getInt("effects",2));
             backgroundDim=StageSettings.dim(prefs.getInt("backgroundDim",40));
             videoEnabled=prefs.getBoolean("videoBackground",true);
+            keyboardKeys=prefs.getInt("keyboardKeys",12)==24?24:12;
             setOnApplyWindowInsetsListener((view,insets) -> {
                 if(android.os.Build.VERSION.SDK_INT >= 30) {
                     android.graphics.Insets v=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -449,10 +456,12 @@ public final class MainActivity extends Activity {
         }
 
         void play(int key,float volume,float rate) {
-            if(key>=0 && loaded[key]) {
-                int slot = nextStream++ % streams.length;
-                if(streams[slot]!=0) pool.stop(streams[slot]);
-                streams[slot] = pool.play(samples[key],volume,volume,1,0,rate);
+            int sampleKey=key%12;
+            if(key>=0 && key<24 && loaded[sampleKey]){
+                int slot=nextStream++%streams.length;
+                if(streams[slot]!=0)pool.stop(streams[slot]);
+                float pitch=Math.min(2f,Math.max(.5f,rate*(key>=12?2f:1f)));
+                streams[slot]=pool.play(samples[sampleKey],volume,volume,1,0,pitch);
             }
         }
         void clear() { held.clear(); java.util.Arrays.fill(active,0); java.util.Arrays.fill(flash,0); }
@@ -505,7 +514,7 @@ public final class MainActivity extends Activity {
         }
         String songTitle(){return song==3?importedTitle:Chart.TITLES[song];}
         String bestKey(){return song==3?"best-import-v2-"+importedHash+"-"+
-            importedDifficulty+"-"+getEdits(importedDifficulty).encode().hashCode():"best"+song;}
+            importedDifficulty+"-"+keyboardKeys+"-"+getEdits(importedDifficulty).encode().hashCode():"best"+song;}
         void beginImported() {
             if(importedPitches==null || importedPitches.isEmpty())return;
             if(!prepareSoundtrack()){menu();return;}
@@ -642,6 +651,7 @@ public final class MainActivity extends Activity {
             settingRow(c,top+gap*2,"背景の暗さ",backgroundDim+"%",dimMinus,dimPlus);
             settingRow(c,top+gap*3,"判定補正",(offset>0?"+":"")+offset+" ms",offsetMinus,offsetPlus);
             settingRow(c,top+gap*4,"動画背景",videoEnabled?"ON":"OFF",videoMinus,videoPlus);
+            settingRow(c,top+gap*5,"ピアノ鍵盤",keyboardKeys+"鍵",keysMinus,keysPlus);
             if(h>540*dp)
                 center(c,"ノーツ速度は見た目のみ変更・採点時刻はそのまま",
                     h*.84f,11*dp,SUB);
@@ -653,7 +663,8 @@ public final class MainActivity extends Activity {
             line=h*.71f;
             keysBottom=h-11*dp;
             stage.draw(c,w,h,margin,fieldTop,line,keysBottom,dp,t,chart,active,flash,
-                visualSpeed,effects,backgroundDim,mode==2,usingVideoFrame());
+                visualSpeed,effects,backgroundDim,mode==2,usingVideoFrame(),
+                mode==2?keyboardKeys:chart==null?12:chart.keyCount);
             left(c,mode==2?"フリー演奏":songTitle(),margin+3*dp,24*dp,15*dp,INK);
             if(mode!=2 && song==3)
                 left(c,ImportedChartBuilder.NAMES[importedDifficulty],
@@ -679,7 +690,8 @@ public final class MainActivity extends Activity {
                 int[] colors={INK,MINT,GOLD,INK,0xffff979d,MINT};
                 center(c,tags[feedback],fieldTop+(line-fieldTop)*.51f,22*dp,colors[feedback]);
             }
-            if(mode==2)center(c,"C4  –  B4",fieldTop+(line-fieldTop)*.51f,23*dp,MINT);
+            if(mode==2)center(c,keyboardKeys==24?"C4  –  B5":"C4  –  B4",
+                fieldTop+(line-fieldTop)*.51f,23*dp,MINT);
             c.restore();
         }
 
@@ -712,7 +724,8 @@ public final class MainActivity extends Activity {
 
         private int keyFor(MotionEvent event,int index){
             float x=event.getX(index)-x0,y=event.getY(index)-y0;
-            return Chart.keyAt(x-margin,w-2*margin,(y-line)/(keysBottom-line));
+            int keys=mode==2?keyboardKeys:chart==null?12:chart.keyCount;
+            return Chart.keyAt(x-margin,w-2*margin,(y-line)/(keysBottom-line),keys);
         }
         /** New pointer starts its own note; chord fingers never share ownership. */
         void playTouch(MotionEvent event,int i) {
@@ -806,6 +819,14 @@ public final class MainActivity extends Activity {
                 } else if(videoMinus.contains(x,y)||videoPlus.contains(x,y)){
                     videoEnabled=!videoEnabled;
                     prefs.edit().putBoolean("videoBackground",videoEnabled).apply();
+                    invalidate();
+                } else if(keysMinus.contains(x,y)||keysPlus.contains(x,y)){
+                    keyboardKeys=keyboardKeys==12?24:12;
+                    importedEdits=new EditableChart[3];
+                    prefs.edit().putInt("keyboardKeys",keyboardKeys).apply();
+                    Toast.makeText(MainActivity.this,
+                        keyboardKeys==24?"2オクターブ（C4～B5）":"1オクターブ（C4～B4）",
+                        Toast.LENGTH_SHORT).show();
                     invalidate();
                 }
             } else if(mode==3 || mode==4){
