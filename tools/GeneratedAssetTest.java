@@ -45,6 +45,9 @@ public final class GeneratedAssetTest {
         transparent(read(dir,"key_white.png",120,350),"white key");
         transparent(read(dir,"key_black.png",100,350),"black key");
         transparent(read(dir,"hit_sheen.png",256,256),"hit sheen");
-        System.out.println("PASS: 15 layered/sprite assets and transparency");
+        transparent(read(dir,"hud_corner.png",280,140),"HUD floral corner");
+        transparent(read(dir,"hud_divider.png",640,40),"HUD progress divider");
+        transparent(read(dir,"hud_pause.png",120,120),"HUD pause medallion");
+        System.out.println("PASS: 18 independent layered/material/HUD assets and transparency");
     }
 }
