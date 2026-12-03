@@ -86,6 +86,48 @@ final class ScenicBackdrop {
             return BitmapFactory.decodeStream(in,null,options);
         }
     }
+    private static Bitmap readAssetLayer(Context context,String name,boolean opaque)
+            throws IOException{
+        BitmapFactory.Options bounds=new BitmapFactory.Options();
+        bounds.inJustDecodeBounds=true;
+        try(InputStream in=context.getAssets().open("premium/"+name)){
+            BitmapFactory.decodeStream(in,null,bounds);
+        }
+        if(bounds.outWidth<640 || bounds.outHeight<360 ||
+           bounds.outWidth>4096 || bounds.outHeight>4096)
+            throw new IOException("Bundled art has invalid dimensions");
+        BitmapFactory.Options options=new BitmapFactory.Options();
+        options.inPreferredConfig=opaque?Bitmap.Config.RGB_565:
+            Bitmap.Config.ARGB_8888;
+        options.inScaled=false;
+        options.inSampleSize=1;
+        while(Math.max(bounds.outWidth,bounds.outHeight)/options.inSampleSize>2048)
+            options.inSampleSize*=2;
+        try(InputStream in=context.getAssets().open("premium/"+name)){
+            Bitmap bitmap=BitmapFactory.decodeStream(in,null,options);
+            if(bitmap==null)throw new IOException("Corrupt bundled artwork: "+name);
+            return bitmap;
+        }
+    }
+    private static Bitmap[] readBundledLayerPack(Context context){
+        Bitmap[] decoded=new Bitmap[PACK_LAYERS.length];
+        try{
+            for(int i=0;i<PACK_LAYERS.length;i++){
+                try{
+                    decoded[i]=readAssetLayer(context,PACK_LAYERS[i],i==0);
+                }catch(java.io.FileNotFoundException missing){
+                    if(i!=1)throw missing; // water.png is optional.
+                }
+            }
+            if(decoded[0]==null || decoded[2]==null || decoded[3]==null)
+                throw new IOException("Bundled premium artwork is incomplete");
+            return decoded;
+        }catch(Exception error){
+            for(Bitmap bitmap:decoded)
+                if(bitmap!=null && !bitmap.isRecycled())bitmap.recycle();
+            return null;
+        }
+    }
     private static Bitmap[] readLayerPack(File file){
         if(!file.isFile())return null;
         Bitmap[] decoded=new Bitmap[PACK_LAYERS.length];
@@ -129,6 +171,11 @@ final class ScenicBackdrop {
             new File(context.getFilesDir(),ArtPackValidator.PACK_FILE));
         Bitmap newArt=highArt==null?
             readCustom(new File(context.getFilesDir(),CUSTOM_FILE)):null;
+        // The user-selected art always wins over the shipped originals.
+        // Only if neither external ZIP nor standalone image was selected do
+        // we decode the full quality 4-layer art bundled inside the APK.
+        if(highArt==null && newArt==null)
+            highArt=readBundledLayerPack(context);
         Bitmap[] newLayers=new Bitmap[ASSETS.length];
         boolean layered=false;
         if(newArt==null && highArt==null){
