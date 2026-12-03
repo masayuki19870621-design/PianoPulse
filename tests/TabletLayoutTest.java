@@ -32,7 +32,7 @@ public final class TabletLayoutTest {
                     close(x,KeyboardViewport.centerX(k,xLeft,width,count,stacked),
                         "note and keyboard center alignment");
                     float y=KeyboardViewport.stacked(count,stacked)?
-                        k>=12?.20f:.77f:.75f;
+                        (k>=12?.18f:.67f):(PianoKeys.isBlack(k)?.20f:.75f);
                     int touched=KeyboardViewport.keyAt(x-xLeft,width,y,count,stacked);
                     ok(touched==k,"center key must be touchable, k="+k+" actual="+touched);
                 }
