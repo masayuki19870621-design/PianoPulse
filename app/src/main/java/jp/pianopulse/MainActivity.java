@@ -600,8 +600,26 @@ public final class MainActivity extends Activity {
             return false;
         }
     }
+    private void applyImmersiveGameLayout(){
+        // Gameplay needs the entire 16:10 surface; Android system bars must
+        // never reserve playable rows or steal the lowest piano key tips.
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
+            WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+            View.SYSTEM_UI_FLAG_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+    @Override public void onWindowFocusChanged(boolean hasFocus){
+        super.onWindowFocusChanged(hasFocus);
+        if(hasFocus)applyImmersiveGameLayout();
+    }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        applyImmersiveGameLayout();
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         FrameLayout layers=new FrameLayout(this);
         videoTexture=new TextureView(this);
@@ -918,7 +936,10 @@ public final class MainActivity extends Activity {
             float available = getWidth()-getPaddingLeft()-getPaddingRight();
             h=getHeight()-getPaddingTop()-getPaddingBottom();
             // Landscape tablet: draw to the real viewport, not a 650dp portrait strip.
-            dp=Math.min(density,Math.max(.85f,h/540f));
+            // Match typography to the physical playfield height, not just
+            // Android's user-adjustable density, which can make 11-inch
+            // landscape labels tiny at 1600x1000 and above.
+            dp=Math.min(2.6f,Math.max(.85f,h/540f));
             w=available;
             if(w<10 || h<10)return;
             x0=getPaddingLeft()+(available-w)/2; y0=getPaddingTop();
