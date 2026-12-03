@@ -79,22 +79,38 @@ final class StageHud {
     static float progress(long now,long lead,long end){
         return HudMetrics.progress(now,lead,end);
     }
-    private static String shortName(String title){
-        if(title==null || title.isEmpty())return "PIANO PULSE";
-        return title.length()>27?title.substring(0,25)+"…":title;
+    private String fittedTitle(String title,float space,float textSize){
+        String value=title==null||title.isEmpty()?"PIANO PULSE":title;
+        paint.setTypeface(display);paint.setTextSize(textSize);
+        if(paint.measureText(value)<=space)return value;
+        final String ellipsis="…";
+        if(paint.measureText(ellipsis)>space)return "";
+        int lo=0,hi=value.length();
+        while(lo<hi){
+            int middle=(lo+hi+1)/2;
+            // Avoid splitting surrogate pairs in imported song titles.
+            if(middle<value.length() && middle>0 &&
+               Character.isHighSurrogate(value.charAt(middle-1)))middle--;
+            if(middle<=lo){hi=lo;break;}
+            if(paint.measureText(value.substring(0,middle)+ellipsis)<=space)
+                lo=middle;
+            else hi=middle-1;
+        }
+        return value.substring(0,Math.max(0,lo))+ellipsis;
     }
     void draw(Canvas c,float w,float h,float dp,float margin,float fieldTop,
               long playbackMs,Chart chart,String title,String level,
               RectF pause,boolean practice,int keyCount){
-        final float left=margin+4*dp;
-        final float top=7*dp;
-        final float railY=Math.max(63*dp,fieldTop-14*dp);
-        final float panelBottom=Math.min(railY-8*dp,61*dp);
-        final float panelRight=Math.min(w*.44f,left+415*dp);
-        final float rightEdge=w-margin-2*dp;
-        final float pauseSize=Math.min(44*dp,Math.max(34*dp,fieldTop*.37f));
-        final float pauseLeft=rightEdge-pauseSize;
-        pause.set(pauseLeft,top+2*dp,rightEdge,top+2*dp+pauseSize);
+        final PlayHudLayout layout=PlayHudLayout.of(w,h,dp,margin,fieldTop);
+        final float left=layout.left,top=layout.top;
+        final float railY=layout.railY;
+        final float panelBottom=layout.panelBottom;
+        final float panelRight=layout.titleRight;
+        final float rightEdge=layout.pauseRight;
+        final float pauseSize=layout.pauseRight-layout.pauseLeft;
+        final float pauseLeft=layout.pauseLeft;
+        pause.set(layout.pauseLeft,layout.pauseTop,layout.pauseRight,
+            layout.pauseBottom);
         // Gradient scrim protects text legibility over the moon and waterfalls.
         float veilHeight=railY+5*dp;
         if(cachedVeil==null || Math.abs(veilHeight-cachedVeilHeight)>.5f){
@@ -113,13 +129,14 @@ final class StageHud {
         float tx=left+43*dp;
         text(c,"PIANO PULSE  /  MOONLAKE",tx,top+14*dp,9*dp,GOLD,
             Paint.Align.LEFT,false);
-        text(c,shortName(practice?"Free Play":title),
+        text(c,fittedTitle(practice?"Free Play":title,
+                layout.titleWidth,19*dp),
             tx,top+35*dp,19*dp,IVORY,Paint.Align.LEFT,true);
         String subtitle=practice?HudMetrics.keyRange(keyCount)+" / PRACTICE":
             (level==null?"":level);
         text(c,subtitle,tx,top+49*dp,10*dp,SUB,Paint.Align.LEFT,false);
-        float statRight=pauseLeft-13*dp;
-        float statLeft=Math.max(w*.60f,statRight-230*dp);
+        float statRight=layout.statRight;
+        float statLeft=layout.statLeft;
         fill(c,statLeft,top,statRight,top+56*dp,7*dp,0x9a111e30);
         line(c,statLeft+8*dp,top+55*dp,statRight-8*dp,top+55*dp,
             0x96b69d70,.8f*dp);
@@ -148,7 +165,7 @@ final class StageHud {
             centerY+ySize,GOLD,2.2f*dp);
         line(c,mid+3.0f*dp,centerY-ySize,mid+3.0f*dp,
             centerY+ySize,GOLD,2.2f*dp);
-        final float railStart=w*.265f, railEnd=w*.735f;
+        final float railStart=layout.railStart,railEnd=layout.railEnd;
         final float pct=practice?0:progress(playbackMs,Chart.LEAD,
             chart==null?Chart.LEAD+1:chart.end);
         image(c,divider,railStart,railY-9*dp,railEnd,railY+10*dp,192);
@@ -161,9 +178,9 @@ final class StageHud {
                 GOLD,1.8f*dp);
             text(c,displayTime(Math.max(0,playbackMs-Chart.LEAD))+" / "+
                 displayTime(Math.max(0,chart.end-Chart.LEAD)),
-                railEnd+11*dp,railY+3*dp,10*dp,SUB,Paint.Align.LEFT,false);
+                layout.elapsedTextX,railY+3*dp,10*dp,SUB,Paint.Align.LEFT,false);
         }else{
-            text(c,HudMetrics.keyRange(keyCount),railEnd+11*dp,
+            text(c,HudMetrics.keyRange(keyCount),layout.elapsedTextX,
                 railY+3*dp,10*dp,SUB,Paint.Align.LEFT,false);
         }
     }
