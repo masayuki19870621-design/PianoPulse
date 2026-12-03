@@ -18,11 +18,24 @@ java -Djava.awt.headless=true -cp "$OUT/tools" GenerateNoteTextures \
   app/src/main/assets
 java -Djava.awt.headless=true -cp "$OUT/tools" GenerateHudAccents \
   app/src/main/assets
+# Optional licensed premium artwork, copied only for this build.
+# Generated fallback scenery is always present for clean CI builds.
+if [[ -d premium-art ]]; then
+  mkdir -p app/src/main/assets/premium
+  for name in scene.png water.png fog.png foreground.png; do
+    [[ -f "premium-art/$name" ]] || {
+      echo "Premium artwork missing $name" >&2; exit 2;
+    }
+    cp "premium-art/$name" "app/src/main/assets/premium/$name"
+  done
+  javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/ValidateBundledArt.java
+  java -Djava.awt.headless=true -cp "$OUT/tools" ValidateBundledArt app/src/main/assets/premium
+fi
 javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/GeneratedAssetTest.java
 java -Djava.awt.headless=true -cp "$OUT/tools" GeneratedAssetTest app/src/main/assets
 "$TOOLS/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$TOOLS/aapt2" link -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml \
-  --version-code 21 --version-name 2.10.0 -A app/src/main/assets -0 wav \
+  --version-code 22 --version-name 2.11.0 -A app/src/main/assets -0 wav \
   -o "$OUT/unsigned.apk" "$OUT/res.zip"
 javac --release 8 -encoding UTF-8 -cp "$PLATFORM" -d "$OUT/classes" app/src/main/java/jp/pianopulse/*.java
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
@@ -41,11 +54,11 @@ if [[ ! -f "$KEY" ]]; then
 fi
 "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias "${PIANOPULSE_KEY_ALIAS:-pianopulse}" \
   --ks-pass "pass:${PIANOPULSE_STOREPASS:-android}" --key-pass "pass:${PIANOPULSE_KEYPASS:-android}" \
-  --out "$OUT/PianoPulse-v2.10.0.apk" "$OUT/aligned.apk"
-"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.10.0.apk"
+  --out "$OUT/PianoPulse-v2.11.0.apk" "$OUT/aligned.apk"
+"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.11.0.apk"
 
 # Record the SIGNING FINGERPRINT in artifact output (never a private key).
-"$TOOLS/apksigner" verify --print-certs "$OUT/PianoPulse-v2.10.0.apk" > "$OUT/signing-cert-details.txt"
+"$TOOLS/apksigner" verify --print-certs "$OUT/PianoPulse-v2.11.0.apk" > "$OUT/signing-cert-details.txt"
 if [[ -n "${PIANOPULSE_KEYSTORE:-}" ]]; then
   printf 'Mode: persistent signing keystore supplied through CI or local environment\n' > "$OUT/signing-info.txt"
 else
