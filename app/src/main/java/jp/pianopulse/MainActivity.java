@@ -397,6 +397,7 @@ public final class MainActivity extends Activity {
         final RectF settingsButton=new RectF(), settingsBack=new RectF();
         final RectF videoMinus=new RectF(),videoPlus=new RectF();
         final RectF keysMinus=new RectF(),keysPlus=new RectF();
+        final RectF layoutMinus=new RectF(),layoutPlus=new RectF();
         final RectF speedMinus=new RectF(), speedPlus=new RectF(),
             effectMinus=new RectF(),effectPlus=new RectF(),
             dimMinus=new RectF(),dimPlus=new RectF();
@@ -415,7 +416,7 @@ public final class MainActivity extends Activity {
         int importedDifficulty=ImportedChartBuilder.NORMAL;
         int visualSpeed, effects, backgroundDim;
         int keyboardKeys;
-        boolean videoEnabled;
+        boolean stackedKeyboard,videoEnabled;
         long start, frozen, feedbackAt;
         float w,h,x0,y0,margin,fieldTop,line,keysBottom;
         int feedback;
@@ -443,6 +444,7 @@ public final class MainActivity extends Activity {
             backgroundDim=StageSettings.dim(prefs.getInt("backgroundDim",40));
             videoEnabled=prefs.getBoolean("videoBackground",true);
             keyboardKeys=prefs.getInt("keyboardKeys",12)==24?24:12;
+            stackedKeyboard=prefs.getBoolean("stackedKeyboard",true);
             setOnApplyWindowInsetsListener((view,insets) -> {
                 if(android.os.Build.VERSION.SDK_INT >= 30) {
                     android.graphics.Insets v=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -645,8 +647,8 @@ public final class MainActivity extends Activity {
             stage.backdrop(c,w,h,0,58);
             left(c,"P I A N O P U L S E  /  S E T T I N G S",18*dp,h*.11f,11*dp,MINT);
             left(c,"演奏設定",18*dp,h*.18f,Math.min(30*dp,w*.085f),INK);
-            float top=h*.225f;
-            float gap=Math.min(66*dp,Math.max(43*dp,(h-top-115*dp)/5f));
+            float top=h*.235f;
+            float gap=Math.min(64*dp,Math.max(40*dp,(h-top-138*dp)/6f));
             settingRow(c,top,"ノーツ速度",visualSpeed+"%",speedMinus,speedPlus);
             String[] names={"なし","弱","標準","強"};
             settingRow(c,top+gap,"打鍵エフェクト",names[effects],effectMinus,effectPlus);
@@ -654,7 +656,9 @@ public final class MainActivity extends Activity {
             settingRow(c,top+gap*3,"判定補正",(offset>0?"+":"")+offset+" ms",offsetMinus,offsetPlus);
             settingRow(c,top+gap*4,"動画背景",videoEnabled?"ON":"OFF",videoMinus,videoPlus);
             settingRow(c,top+gap*5,"ピアノ鍵盤",keyboardKeys+"鍵",keysMinus,keysPlus);
-            if(h>540*dp)
+            settingRow(c,top+gap*6,"24鍵の表示",
+                stackedKeyboard?"2段・拡大":"横一列",layoutMinus,layoutPlus);
+            if(h>690*dp)
                 center(c,"ノーツ速度は見た目のみ変更・採点時刻はそのまま",
                     h*.84f,11*dp,SUB);
             button(c,settingsBack,18*dp,h-57*dp,w-36*dp,44*dp,"曲選択へ戻る",true);
@@ -662,11 +666,13 @@ public final class MainActivity extends Activity {
         void drawGame(Canvas c,long t) {
             margin=11*dp;
             fieldTop=Math.min(90*dp,h*.21f);
-            line=h*.71f;
+            int keyCount=mode==2?keyboardKeys:chart==null?12:chart.keyCount;
+            boolean twoRows=KeyboardViewport.stacked(keyCount,stackedKeyboard);
+            line=h*(twoRows?.60f:.71f);
             keysBottom=h-11*dp;
             stage.draw(c,w,h,margin,fieldTop,line,keysBottom,dp,t,chart,active,flash,
                 visualSpeed,effects,backgroundDim,mode==2,usingVideoFrame(),
-                mode==2?keyboardKeys:chart==null?12:chart.keyCount);
+                keyCount,twoRows);
             left(c,mode==2?"フリー演奏":songTitle(),margin+3*dp,24*dp,15*dp,INK);
             if(mode!=2 && song==3)
                 left(c,ImportedChartBuilder.NAMES[importedDifficulty],
@@ -727,7 +733,8 @@ public final class MainActivity extends Activity {
         private int keyFor(MotionEvent event,int index){
             float x=event.getX(index)-x0,y=event.getY(index)-y0;
             int keys=mode==2?keyboardKeys:chart==null?12:chart.keyCount;
-            return Chart.keyAt(x-margin,w-2*margin,(y-line)/(keysBottom-line),keys);
+            return KeyboardViewport.keyAt(x-margin,w-2*margin,
+                (y-line)/(keysBottom-line),keys,stackedKeyboard);
         }
         /** New pointer starts its own note; chord fingers never share ownership. */
         void playTouch(MotionEvent event,int i) {
@@ -828,6 +835,13 @@ public final class MainActivity extends Activity {
                     prefs.edit().putInt("keyboardKeys",keyboardKeys).apply();
                     Toast.makeText(MainActivity.this,
                         keyboardKeys==24?"2オクターブ（C4～B5）":"1オクターブ（C4～B4）",
+                        Toast.LENGTH_SHORT).show();
+                    invalidate();
+                } else if(layoutMinus.contains(x,y)||layoutPlus.contains(x,y)){
+                    stackedKeyboard=!stackedKeyboard;
+                    prefs.edit().putBoolean("stackedKeyboard",stackedKeyboard).apply();
+                    Toast.makeText(MainActivity.this,
+                        stackedKeyboard?"24鍵：上下2段で押しやすく表示":"24鍵：横一列に表示",
                         Toast.LENGTH_SHORT).show();
                     invalidate();
                 }
