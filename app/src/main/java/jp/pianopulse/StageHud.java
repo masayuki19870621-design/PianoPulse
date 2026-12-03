@@ -21,6 +21,8 @@ final class StageHud {
     static final int IVORY=0xfff3f0e7,GOLD=0xffe6ce9f,SUB=0xffacbdce;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final RectF rectangle=new RectF();
+    private LinearGradient cachedVeil;
+    private float cachedVeilHeight=-1f;
     private final Typeface display=Typeface.create("serif",Typeface.NORMAL);
     private final Typeface secondary=Typeface.create("sans-serif-light",Typeface.NORMAL);
     private final Bitmap corner,divider,pauseArt;
@@ -94,8 +96,13 @@ final class StageHud {
         final float pauseLeft=rightEdge-pauseSize;
         pause.set(pauseLeft,top+2*dp,rightEdge,top+2*dp+pauseSize);
         // Gradient scrim protects text legibility over the moon and waterfalls.
-        paint.setShader(new LinearGradient(0,0,0,railY+5*dp,
-            0xc908172a,0x0008172a,Shader.TileMode.CLAMP));
+        float veilHeight=railY+5*dp;
+        if(cachedVeil==null || Math.abs(veilHeight-cachedVeilHeight)>.5f){
+            cachedVeil=new LinearGradient(0,0,0,veilHeight,
+                0xc908172a,0x0008172a,Shader.TileMode.CLAMP);
+            cachedVeilHeight=veilHeight;
+        }
+        paint.setShader(cachedVeil);
         paint.setColor(0xffffffff);
         c.drawRect(0,0,w,railY+5*dp,paint);
         paint.setShader(null);
