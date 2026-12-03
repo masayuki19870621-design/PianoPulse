@@ -31,7 +31,9 @@ final class PlayHudLayout {
         railY=Math.max(63*dp,fieldTop-14*dp);
         panelBottom=Math.min(railY-8*dp,61*dp);
         titleRight=Math.min(w*.44f,left+415*dp);
-        titleTextX=left+43*dp;
+        // Reserve a separate left ornament slot; the gold leaves must not
+        // overlap the first characters of the song title or branding.
+        titleTextX=left+70*dp;
         titleWidth=Math.max(0,titleRight-titleTextX-13*dp);
         railStart=w*.265f;
         railEnd=w*.735f;
@@ -40,8 +42,10 @@ final class PlayHudLayout {
     static PlayHudLayout of(float w,float h,float dp,float margin,float fieldTop){
         return new PlayHudLayout(w,h,dp,margin,fieldTop);
     }
+    float statusWidth(){return Math.max(0,statLeft-titleRight-15);}
     boolean safe(){
-        return titleRight<statLeft &&
+        return titleTextX>left+63 &&
+            titleRight<statLeft &&
             pauseLeft>statRight &&
             left>=0 && top>=0 && pauseRight<=screenWidth &&
             railStart>left && railEnd<screenWidth &&
