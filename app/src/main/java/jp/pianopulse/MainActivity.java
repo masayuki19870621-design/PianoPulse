@@ -908,29 +908,39 @@ public final class MainActivity extends Activity {
             button(c,fpsToggle,w*.72f,h*.13f,w*.20f,35*dp,
                 "FPS表示  "+(showFps?"ON":"OFF"),false);
             float lx=w*.075f,rx=w*.525f,bw=w*.40f;
-            float sy=h*.29f,gap=Math.min(74*dp,h*.13f);
-            settingRowAt(c,lx,sy,bw,"ノーツ速度",visualSpeed+"%",speedMinus,speedPlus);
+            // Compact five-row landscape grid keeps every control above
+            // the bottom navigation even on shorter 16:10 tablets.
+            float sy=h*.265f,gap=Math.min(59*dp,h*.105f);
+            settingRowAt(c,lx,sy,bw,"ノーツ速度",visualSpeed+"%",
+                speedMinus,speedPlus);
+            settingRowAt(c,lx,sy+gap,bw,"ノーツサイズ",noteSize+"%",
+                noteMinus,notePlus);
             String[] names={"なし","弱","標準","強"};
-            settingRowAt(c,lx,sy+gap,bw,"打鍵エフェクト",names[effects],
+            settingRowAt(c,lx,sy+gap*2,bw,"打鍵エフェクト",names[effects],
                 effectMinus,effectPlus);
-            settingRowAt(c,lx,sy+gap*2,bw,"背景の暗さ",backgroundDim+"%",
+            settingRowAt(c,lx,sy+gap*3,bw,"背景の暗さ",backgroundDim+"%",
                 dimMinus,dimPlus);
-            settingRowAt(c,lx,sy+gap*3,bw,"判定補正",
+            settingRowAt(c,lx,sy+gap*4,bw,"判定補正",
                 (offset>0?"+":"")+offset+"ms",offsetMinus,offsetPlus);
             settingRowAt(c,rx,sy,bw,"動画背景",videoEnabled?"ON":"OFF",
                 videoMinus,videoPlus);
             settingRowAt(c,rx,sy+gap,bw,"ピアノ鍵盤",keyboardKeys+"鍵",
                 keysMinus,keysPlus);
-            settingRowAt(c,rx,sy+gap*2,bw,"24鍵の表示",
+            settingRowAt(c,rx,sy+gap*2,bw,"鍵盤の高さ",pianoHeight+"%",
+                pianoHeightMinus,pianoHeightPlus);
+            settingRowAt(c,rx,sy+gap*3,bw,"24鍵の表示",
                 stackedKeyboard?"上下2段":"横一列",layoutMinus,layoutPlus);
-            button(c,customBackgroundButton,rx,sy+gap*3,bw*.34f,40*dp,
+            float by=sy+gap*4;
+            button(c,customBackgroundButton,rx,by,bw*.34f,40*dp,
                 "背景画像",false);
-            button(c,layerPackButton,rx+bw*.35f,sy+gap*3,bw*.36f,40*dp,
+            button(c,layerPackButton,rx+bw*.35f,by,bw*.36f,40*dp,
                 "レイヤーZIP",true);
-            button(c,resetBackgroundButton,rx+bw*.72f,sy+gap*3,bw*.28f,40*dp,
+            button(c,resetBackgroundButton,rx+bw*.72f,by,bw*.28f,40*dp,
                 "初期背景",false);
-            left(c,"11インチ横画面では24鍵の横一列がおすすめです。",
-                rx,sy+gap*3+61*dp,11*dp,SUB);
+            left(c,"ノーツの位置・採点は変えずに表示サイズだけ調整。",
+                lx,by+54*dp,11*dp,SUB);
+            left(c,"おすすめ：24鍵・横一列、鍵盤の高さ100%。",
+                rx,by+54*dp,11*dp,SUB);
             button(c,settingsBack,w*.37f,h-66*dp,w*.26f,42*dp,
                 "曲選択へ戻る",true);
         }
