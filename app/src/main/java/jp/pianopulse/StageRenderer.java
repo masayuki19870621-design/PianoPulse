@@ -173,6 +173,7 @@ final class StageRenderer {
         p.setStrokeCap(Paint.Cap.ROUND);
         c.drawLine(x-dx*2.7f*dp,y-dy*2.7f*dp,
             x+dx*2.7f*dp,y+dy*2.7f*dp,p);
+        p.setStrokeCap(Paint.Cap.BUTT);
     }
     private void notes(Canvas c,float w,float margin,float top,float line,float dp,
             long t,Chart chart,int speedPercent,int effects,int keys,
