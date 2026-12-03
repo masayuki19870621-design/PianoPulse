@@ -404,8 +404,10 @@ final class StageRenderer {
         }
         float full=w-2*margin;
         float keyWidth=full/KeyboardViewport.visualWhiteCount(keys,stacked);
+        long now=SystemClock.uptimeMillis();
         for(int key=0;key<keys;key++){
-            if(active[key]<=0)continue;
+            float travel=RhythmMotion.keyTravel(active[key],flashes[key]-now);
+            if(travel<=0)continue;
             float rowTop=line,rowBottom=bottom;
             if(stacked){
                 rowTop=key>=12?line:KeyboardViewport.lowerTop(line,bottom);
@@ -414,17 +416,33 @@ final class StageRenderer {
             }
             float x=KeyboardViewport.centerX(key,margin,full,keys,stacked);
             float rowHeight=rowBottom-rowTop;
+            float depth=Math.min(2.1f*dp,rowHeight*.025f)*travel;
             if(PianoKeys.isBlack(key)){
+                // The resting key remains as a recessed shadow, while the
+                // touched surface sinks a couple of pixels with the finger.
+                rounded(c,x-keyWidth*.30f,rowTop+dp,
+                    x+keyWidth*.30f,rowTop+dp+depth+2*dp,2*dp,0xaa060e19);
+                c.save();
+                c.translate(0,depth);
                 if(!skin.key(c,x-keyWidth*.30f,rowTop+dp,x+keyWidth*.30f,
                     rowTop+rowHeight*.60f,true,true))
                     rounded(c,x-keyWidth*.28f,rowTop+dp,x+keyWidth*.28f,
-                        rowTop+rowHeight*.60f,2*dp,0xff706f91);
+                        rowTop+rowHeight*.60f,2*dp,0xff566080);
+                c.restore();
             }else{
-                // Avoid covering black keys during simultaneous chords.
-                rounded(c,x-keyWidth*.48f,rowBottom-rowHeight*.22f,
-                    x+keyWidth*.48f,rowBottom-2*dp,3*dp,0x798aaca2);
-                rounded(c,x-keyWidth*.42f,rowBottom-rowHeight*.17f,
-                    x+keyWidth*.42f,rowBottom-rowHeight*.15f,dp,0x60e8f8ec);
+                // Black keys are cached above the white surface. Limit the
+                // moving detail to the white key's lower tip, leaving the
+                // black-key silhouette and key labels easy to read.
+                float surface=rowBottom-rowHeight*.245f;
+                rounded(c,x-keyWidth*.47f,surface,
+                    x+keyWidth*.47f,surface+depth+2*dp,dp,
+                    Color.argb(Math.round(51*travel),26,53,66));
+                rounded(c,x-keyWidth*.47f,surface+depth,
+                    x+keyWidth*.47f,rowBottom-3*dp,2*dp,
+                    Color.argb(Math.round(87*travel),139,196,187));
+                rounded(c,x-keyWidth*.42f,surface+depth+2*dp,
+                    x+keyWidth*.42f,surface+depth+3.2f*dp,dp,
+                    Color.argb(Math.round(105*travel),226,247,231));
             }
         }
     }
