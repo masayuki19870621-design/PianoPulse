@@ -30,6 +30,7 @@ final class ScenicBackdrop {
     private final Rect source=new Rect();
     private final RectF dest=new RectF();
     private Bitmap artwork;
+    private Bitmap builtInStatic;
     private final Bitmap[] layers=new Bitmap[ASSETS.length];
     private static final String[] PACK_LAYERS={
         ArtPackValidator.SCENE,ArtPackValidator.WATER,
@@ -102,6 +103,27 @@ final class ScenicBackdrop {
             return null;
         }
     }
+    /**
+     * Bake the static sky, distant architecture and water into one texture.
+     * Only fog and foreground are composited every animation frame.
+     */
+    private static Bitmap mergeStaticLayers(Bitmap sky,Bitmap ruins,Bitmap water){
+        if(sky==null || ruins==null || water==null)return null;
+        Bitmap merged=null;
+        try{
+            merged=Bitmap.createBitmap(sky.getWidth(),sky.getHeight(),
+                Bitmap.Config.RGB_565);
+            Canvas canvas=new Canvas(merged);
+            Paint material=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+            canvas.drawBitmap(sky,0,0,material);
+            canvas.drawBitmap(ruins,0,0,material);
+            canvas.drawBitmap(water,0,0,material);
+            return merged;
+        }catch(OutOfMemoryError memory){
+            if(merged!=null && !merged.isRecycled())merged.recycle();
+            return null; // Keep original layers as a graceful fallback.
+        }
+    }
     void reload(Context context){
         Bitmap[] highArt=readLayerPack(
             new File(context.getFilesDir(),ArtPackValidator.PACK_FILE));
@@ -121,6 +143,18 @@ final class ScenicBackdrop {
                 newArt=readAsset(context,"moonlake_v2.png",true);
             }
         }
+        Bitmap nextStatic=layered?
+            mergeStaticLayers(newLayers[0],newLayers[1],newLayers[2]):null;
+        if(nextStatic!=null){
+            for(int i=0;i<3;i++){
+                if(newLayers[i]!=null)newLayers[i].recycle();
+                newLayers[i]=null;
+            }
+        }
+        Bitmap oldStatic=builtInStatic;
+        builtInStatic=nextStatic;
+        if(oldStatic!=null && oldStatic!=nextStatic && !oldStatic.isRecycled())
+            oldStatic.recycle();
         Bitmap old=artwork;
         artwork=newArt;
         for(int i=0;i<customLayers.length;i++){
@@ -140,7 +174,8 @@ final class ScenicBackdrop {
     }
     boolean available(){return premiumPack ||
         (artwork!=null&&!artwork.isRecycled()) ||
-        (parallax&&layers[0]!=null&&!layers[0].isRecycled());}
+        (parallax&&(builtInStatic!=null&&!builtInStatic.isRecycled() ||
+            layers[0]!=null&&!layers[0].isRecycled()));}
 
     private void drawBitmap(Canvas canvas,Bitmap bitmap,float width,float height,
                             float moveX,float moveY,float overscan,int alpha){
@@ -176,9 +211,14 @@ final class ScenicBackdrop {
                 Math.round(45+22*(.5f+.5f*fast)));
             drawBitmap(canvas,customLayers[3],width,height,slow*4f,0,5f,222);
         }else if(parallax){
-            drawBitmap(canvas,layers[0],width,height,-slow*1.3f,0,1.5f,255);
-            drawBitmap(canvas,layers[1],width,height,-slow*2.8f,0,3.1f,255);
-            drawBitmap(canvas,layers[2],width,height,slow*1.8f,0,2f,255);
+            if(builtInStatic!=null){
+                drawBitmap(canvas,builtInStatic,width,height,-slow*.8f,0,2f,255);
+            }else{
+                // If device memory prevents baking, retain the original path.
+                drawBitmap(canvas,layers[0],width,height,-slow*1.3f,0,1.5f,255);
+                drawBitmap(canvas,layers[1],width,height,-slow*2.8f,0,3.1f,255);
+                drawBitmap(canvas,layers[2],width,height,slow*1.8f,0,2f,255);
+            }
             // Mist stays semi-transparent; never completely obscures the lane.
             drawBitmap(canvas,layers[3],width,height,fast*12.0f,0,12.5f,
                 Math.round(55+17*(.5f+.5f*fast)));
