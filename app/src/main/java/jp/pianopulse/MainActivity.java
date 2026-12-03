@@ -799,8 +799,15 @@ public final class MainActivity extends Activity {
                     fieldTop+(line-fieldTop)*.46f,22*dp,INK);
             if(mode!=2 && t-feedbackAt<470){
                 String[] tags={"","PERFECT","GREAT","GOOD","MISS","HOLD / SLIDE"};
-                int[] colors={INK,MINT,GOLD,INK,0xffff979d,MINT};
-                center(c,tags[feedback],fieldTop+(line-fieldTop)*.51f,22*dp,colors[feedback]);
+                int[] colors={INK,0xffe8dbc2,GOLD,INK,0xffff979d,MINT};
+                float ft=VisualMotion.clamp((t-feedbackAt)/470f);
+                float lift=VisualMotion.easeOut(ft)*12*dp;
+                int base=colors[feedback];
+                int faded=android.graphics.Color.argb((int)(255*VisualMotion.fade(ft)),
+                    android.graphics.Color.red(base),android.graphics.Color.green(base),
+                    android.graphics.Color.blue(base));
+                center(c,tags[feedback],
+                    fieldTop+(line-fieldTop)*.53f-lift,22*dp,faded);
             }
             if(mode==2)center(c,keyboardKeys==24?"C4  –  B5":"C4  –  B4",
                 fieldTop+(line-fieldTop)*.51f,23*dp,MINT);
@@ -853,7 +860,7 @@ public final class MainActivity extends Activity {
             // Prevent a second down event from double-counting a single pointer.
             if(held.indexOfKey(id)>=0)return;
             held.put(id,k);active[k]++;play(k,.86f,1f);
-            flash[k]=SystemClock.uptimeMillis()+180;
+            flash[k]=SystemClock.uptimeMillis()+VisualMotion.HIT_MS;
             if(mode==1){
                 long t=inputTime(event);
                 int hit=chart.press(id,k,t-offset);
@@ -876,7 +883,7 @@ public final class MainActivity extends Activity {
                 if(next>=0){
                     active[next]++;
                     play(next,.52f,1f);
-                    flash[next]=SystemClock.uptimeMillis()+150;
+                    flash[next]=SystemClock.uptimeMillis()+VisualMotion.HIT_MS;
                 }
                 if(mode==1)chart.move(id,next,t-offset);
             }
