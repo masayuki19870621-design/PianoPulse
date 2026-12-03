@@ -26,6 +26,10 @@ public final class KeyboardViewportTest {
                 }
             }
         }
+        yes(KeyboardViewport.keyAt(-3,420,.2f,24,true)==-1,
+            "outside upper row x must not become key 11");
+        yes(KeyboardViewport.keyAt(422,420,.2f,24,true)==-1,
+            "outside upper row x must not become key 11");
         yes(KeyboardViewport.keyAt(120,420,.5f,24,true)==-1,
             "separator is a safe non-playable zone");
         yes(KeyboardViewport.keyAt(120,420,-.1f,24,true)==-1,
