@@ -20,7 +20,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/GeneratedAssetTest.java
 java -Djava.awt.headless=true -cp "$OUT/tools" GeneratedAssetTest app/src/main/assets
 "$TOOLS/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$TOOLS/aapt2" link -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml \
-  --version-code 15 --version-name 2.4.0 -A app/src/main/assets -0 wav \
+  --version-code 16 --version-name 2.5.0 -A app/src/main/assets -0 wav \
   -o "$OUT/unsigned.apk" "$OUT/res.zip"
 javac --release 8 -encoding UTF-8 -cp "$PLATFORM" -d "$OUT/classes" app/src/main/java/jp/pianopulse/*.java
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
@@ -35,5 +35,5 @@ if [[ ! -f "$KEY" ]]; then
 fi
 "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias pianopulse \
   --ks-pass "pass:${PIANOPULSE_STOREPASS:-android}" --key-pass "pass:${PIANOPULSE_KEYPASS:-android}" \
-  --out "$OUT/PianoPulse-v2.4.0.apk" "$OUT/aligned.apk"
-"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.4.0.apk"
+  --out "$OUT/PianoPulse-v2.5.0.apk" "$OUT/aligned.apk"
+"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.5.0.apk"
