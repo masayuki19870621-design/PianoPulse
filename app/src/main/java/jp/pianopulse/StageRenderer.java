@@ -126,18 +126,27 @@ final class StageRenderer {
         float left=(w-farWidth)*.5f,right=w-left;
         path.reset();path.moveTo(left,top);path.lineTo(right,top);
         path.lineTo(w-margin,line);path.lineTo(margin,line);path.close();
-        solid(0x6b091826);c.drawPath(path,p);
+        // High-contrast notes over rich artwork without an opaque dark box.
+        solid(0x4d091826);c.drawPath(path,p);
+        // Quiet metallic side rails clarify perspective but do not compete
+        // with white/black key boundaries.
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(.7f*dp,1f));
+        solid(0x74d9c69e);
+        c.drawLine(left,top,margin,line,p);
+        c.drawLine(right,top,w-margin,line,p);
+        p.setStyle(Paint.Style.FILL);
         int white=KeyboardViewport.visualWhiteCount(keys,stacked);
         for(int i=0;i<=white;i++){
             float t=i/(float)white;
-            solid(0x344e7290);
+            solid(i==0||i==white?0x63849aa4:0x2d7792a6);
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(i==0||i==white?1.7f*dp:.9f*dp);
             c.drawLine(left+farWidth*t,top,margin+width*t,line,p);
         }
         for(int i=1;i<=6;i++){
             float q=(float)(i/7.0),y=top+(line-top)*q*q;
             float s=.81f+.19f*q*q,hw=width*s*.5f;
-            solid(0x214a6781);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp*.7f);
+            solid(0x194a6781);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp*.7f);
             c.drawLine(w*.5f-hw,y,w*.5f+hw,y,p);
         }
         p.setStyle(Paint.Style.FILL);
@@ -361,10 +370,20 @@ final class StageRenderer {
                 drawKeyboardRow(c,margin,width,line,bottom,dp,octave,
                     white,octave*7,active,flashes);
         }
-        rounded(c,margin,line-4*dp,w-margin,line+1*dp,2*dp,0x339ee8d6);
-        rounded(c,margin,line-1*dp,w-margin,line+1*dp,dp,0xffb0e9d7);
+        rounded(c,margin,line-4*dp,w-margin,line+1*dp,2*dp,0x557cabb5);
+        rounded(c,margin,line-1.2f*dp,w-margin,line+.6f*dp,
+            dp,0xffc5d8c6);
+        // A small gold octave seam marks C5 precisely between white
+        // columns 7 and 8; not an additional playable key.
+        if(keys==24 && !stacked){
+            float seam=margin+width*.5f;
+            rounded(c,seam-.65f*dp,line-3.5f*dp,
+                seam+.65f*dp,bottom-2.4f*dp,dp,0x779b9bab);
+            rounded(c,seam-2.6f*dp,line-6.5f*dp,
+                seam+2.6f*dp,line-2.5f*dp,dp,0xc7ebc993);
+        }
         if(effects>0)
-            rounded(c,margin,line-7*dp,w-margin,line-4*dp,3*dp,0x225ee5ce);
+            rounded(c,margin,line-7*dp,w-margin,line-4*dp,3*dp,0x1c5ee5ce);
     }
     private void keyboard(Canvas c,float w,float margin,float line,float bottom,float dp,
                           int[] active,long[] flashes,int effects,int keys,boolean stacked){
