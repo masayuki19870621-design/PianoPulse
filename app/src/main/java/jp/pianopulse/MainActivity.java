@@ -1206,7 +1206,9 @@ public final class MainActivity extends Activity {
             // Prevent a second down event from double-counting a single pointer.
             if(held.indexOfKey(id)>=0)return;
             held.put(id,k);active[k]++;play(k,.86f,1f);
-            flash[k]=SystemClock.uptimeMillis()+VisualMotion.HIT_MS;
+            // MotionEvent uses uptime, matching StageRenderer's flash clock.
+            // Derive visual attack from the actual finger-down timestamp.
+            flash[k]=event.getEventTime()+VisualMotion.HIT_MS;
             if(mode==1){
                 long t=inputTime(event);
                 int hit=chart.press(id,k,t-offset);
@@ -1229,7 +1231,7 @@ public final class MainActivity extends Activity {
                 if(next>=0){
                     active[next]++;
                     play(next,.52f,1f);
-                    flash[next]=SystemClock.uptimeMillis()+VisualMotion.HIT_MS;
+                    flash[next]=event.getEventTime()+VisualMotion.HIT_MS;
                 }
                 if(mode==1)chart.move(id,next,t-offset);
             }
