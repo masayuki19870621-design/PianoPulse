@@ -557,7 +557,7 @@ public final class MainActivity extends Activity {
         final RectF practice = new RectF(), pauseButton = new RectF(), primary = new RectF(),
             secondary = new RectF(), offsetMinus = new RectF(), offsetPlus = new RectF();
         final RectF settingsButton=new RectF(),settingsBack=new RectF(),
-            fpsToggle=new RectF();
+            fpsToggle=new RectF(),autoQualityToggle=new RectF();
         final RectF videoMinus=new RectF(),videoPlus=new RectF();
         final RectF keysMinus=new RectF(),keysPlus=new RectF();
         final RectF layoutMinus=new RectF(),layoutPlus=new RectF();
@@ -583,7 +583,7 @@ public final class MainActivity extends Activity {
         int importedDifficulty=ImportedChartBuilder.NORMAL;
         int visualSpeed, effects, backgroundDim;
         int keyboardKeys;
-        boolean stackedKeyboard,videoEnabled,showFps;
+        boolean stackedKeyboard,videoEnabled,showFps,autoQuality;
         long start, frozen, feedbackAt;
         float w,h,x0,y0,margin,fieldTop,line,keysBottom;
         int feedback;
@@ -613,6 +613,7 @@ public final class MainActivity extends Activity {
             keyboardKeys=prefs.getInt("keyboardKeys",24)==24?24:12;
             stackedKeyboard=prefs.getBoolean("stackedKeyboard",false);
             showFps=prefs.getBoolean("showFps",false);
+            autoQuality=prefs.getBoolean("autoQuality",true);
             setOnApplyWindowInsetsListener((view,insets) -> {
                 if(android.os.Build.VERSION.SDK_INT >= 30) {
                     android.graphics.Insets v=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -640,6 +641,7 @@ public final class MainActivity extends Activity {
             renderQuality.reset();
             observedFrameWindow=0;
         }
+        boolean lowDetail(){return autoQuality && renderQuality.reduced();}
         void silence() { for(int id:streams) if(id!=0)pool.stop(id); java.util.Arrays.fill(streams,0); nextStream=0; }
         void menu() { closeSoundtrack();silence(); clear(); mode=0; invalidate(); }
         void back() { if(mode==1) pause(); else menu(); }
@@ -798,7 +800,7 @@ public final class MainActivity extends Activity {
                 if((mode==1 || mode==2) && showFps && frameTiming.fps()>0)
                     left(c,"FPS "+frameTiming.fps()+
                         " / 22ms超 "+frameTiming.slowPercent()+"%"+
-                        (renderQuality.reduced()?" / 軽量描画":""),
+                        (lowDetail()?" / 軽量描画":""),
                         w*.61f,27*dp,11*dp,GOLD);
                 if(mode==4) {
                     c.drawColor(0xd9111a29);
@@ -897,6 +899,8 @@ public final class MainActivity extends Activity {
             left(c,"P I A N O P U L S E   /   S E T T I N G S",
                 w*.075f,h*.13f,12*dp,GOLD);
             left(c,"演奏設定",w*.075f,h*.22f,29*dp,INK);
+            button(c,autoQualityToggle,w*.52f,h*.13f,w*.19f,35*dp,
+                "描画自動調整  "+(autoQuality?"ON":"OFF"),false);
             button(c,fpsToggle,w*.72f,h*.13f,w*.20f,35*dp,
                 "FPS表示  "+(showFps?"ON":"OFF"),false);
             float lx=w*.075f,rx=w*.525f,bw=w*.40f;
@@ -985,7 +989,7 @@ public final class MainActivity extends Activity {
             keysBottom=h-11*dp;
             stage.draw(c,w,h,margin,fieldTop,line,keysBottom,dp,t,chart,active,flash,
                 visualSpeed,effects,backgroundDim,mode==2,usingVideoFrame(),
-                keyCount,twoRows,renderQuality.reduced());
+                keyCount,twoRows,lowDetail());
             left(c,mode==2?"フリー演奏":songTitle(),margin+3*dp,24*dp,15*dp,INK);
             if(mode!=2 && song==3)
                 left(c,ImportedChartBuilder.NAMES[importedDifficulty],
@@ -1135,6 +1139,13 @@ public final class MainActivity extends Activity {
                 }
                 else if(settingsButton.contains(x,y)){mode=5;invalidate();}
             } else if(mode==5){
+                if(autoQualityToggle.contains(x,y)){
+                    autoQuality=!autoQuality;
+                    prefs.edit().putBoolean("autoQuality",autoQuality).apply();
+                    resetPerformance();
+                    invalidate();
+                    return true;
+                }
                 if(fpsToggle.contains(x,y)){
                     showFps=!showFps;
                     prefs.edit().putBoolean("showFps",showFps).apply();
