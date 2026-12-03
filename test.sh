@@ -28,7 +28,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT" \
   tests/ChartTest.java tests/StageSettingsTest.java tests/GestureTest.java \
   tests/PlaybackTimelineTest.java tests/ImportedAnalysisTest.java \
   tests/EditableChartTest.java tests/TimelineEditorTest.java tests/TwoOctaveTest.java \
-  tests/KeyboardViewportTest.java tests/AudioRobustnessTest.java tests/VisualMotionTest.java tests/ArtPackValidatorTest.java tests/FrameTimingStatsTest.java tests/VisualQualityTest.java tests/TabletLayoutTest.java tests/ResultPresentationTest.java tests/RhythmMotionTest.java tests/BackupCodecTest.java tests/AudioCalibrationTest.java tests/HudMetricsTest.java
+  tests/KeyboardViewportTest.java tests/AudioRobustnessTest.java tests/VisualMotionTest.java tests/ArtPackValidatorTest.java tests/FrameTimingStatsTest.java tests/VisualQualityTest.java tests/TabletLayoutTest.java tests/ResultPresentationTest.java tests/RhythmMotionTest.java tests/BackupCodecTest.java tests/AudioCalibrationTest.java tests/HudMetricsTest.java tests/PlayfieldDesignTest.java
 java -cp "$OUT" jp.pianopulse.ChartTest
 java -cp "$OUT" jp.pianopulse.StageSettingsTest
 java -cp "$OUT" jp.pianopulse.GestureTest
@@ -49,3 +49,4 @@ java -cp "$OUT" jp.pianopulse.RhythmMotionTest
 java -cp "$OUT" jp.pianopulse.BackupCodecTest
 java -cp "$OUT" jp.pianopulse.AudioCalibrationTest
 java -cp "$OUT" jp.pianopulse.HudMetricsTest
+java -cp "$OUT" jp.pianopulse.PlayfieldDesignTest
