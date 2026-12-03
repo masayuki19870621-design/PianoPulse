@@ -24,8 +24,10 @@ final class KeyboardViewport {
         if(!stacked(keys,wantStacked))
             return PianoKeys.keyAt(x,width,yFraction,keys);
         if(yFraction<0 || yFraction>=1)return -1;
-        if(yFraction<TOP_ROW_END)
-            return 12+PianoKeys.keyAt(x,width,yFraction/TOP_ROW_END,12);
+        if(yFraction<TOP_ROW_END){
+            int result=PianoKeys.keyAt(x,width,yFraction/TOP_ROW_END,12);
+            return result<0?-1:12+result;
+        }
         if(yFraction<LOWER_ROW_START)return -1;
         return PianoKeys.keyAt(x,width,
             (yFraction-LOWER_ROW_START)/(1-LOWER_ROW_START),12);
