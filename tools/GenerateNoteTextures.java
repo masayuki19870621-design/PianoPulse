@@ -52,6 +52,19 @@ public final class GenerateNoteTextures {
         g.fill(new RoundRectangle2D.Float(23,36,210,4,4,4));
         g.setPaint(rgb(deep,125));
         g.fill(new RoundRectangle2D.Float(25,56,205,2,2,2));
+        // Fine milled edges and an almost invisible ivory centerline.
+        g.setStroke(new BasicStroke(1.2f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+        g.setPaint(rgb(0xfff9e8,118));
+        g.draw(new RoundRectangle2D.Float(18,32,220,32,11,11));
+        g.setPaint(rgb(0x12273c,88));
+        g.draw(new RoundRectangle2D.Float(14,30,228,37,16,16));
+        g.setPaint(new GradientPaint(35,44,rgb(0xffffff,0),128,44,rgb(0xffffff,148),true));
+        g.fill(new RoundRectangle2D.Float(60,45,136,2.4f,2,2));
+        for(int side:new int[]{0,1}){
+            float x=side==0?18:238;
+            g.setPaint(rgb(0xe8d7a8,105));
+            g.fill(new RoundRectangle2D.Float(x,40,1.4f,14,1,1));
+        }
         g.dispose();
         save(name,im);
     }
@@ -70,6 +83,10 @@ public final class GenerateNoteTextures {
             g.setPaint(rgb(0xfff9e8,12+i%3*6));
             g.fillRect(x,0,1,h);
         }
+        g.setPaint(rgb(0xfffff3,39));
+        g.fill(new RoundRectangle2D.Float(31,0,1.6f,h,1,1));
+        g.setPaint(rgb(edge,79));
+        g.fill(new RoundRectangle2D.Float(82,0,1.3f,h,1,1));
         g.dispose();
         save(name,im);
     }
@@ -95,6 +112,28 @@ public final class GenerateNoteTextures {
         g.fill(new RoundRectangle2D.Float(w-10,11,2,h-25,1,1));
         g.setPaint(rgb(black?0x000000:0x8a9296,black?115:90));
         g.fill(new RoundRectangle2D.Float(6,h-14,w-12,5,2,2));
+        // Physically inspired satin finishing: inset cavity for sharps,
+        // diffused ivory reflection for white tips, no neon gradients.
+        if(black){
+            g.setPaint(new LinearGradientPaint(0,0,w,0,
+                new float[]{0,.12f,.32f,.70f,.93f,1},
+                new Color[]{rgb(0x061020,0),rgb(0x7f96af,55),
+                    rgb(0xb4bfcb,18),rgb(0x10192a,8),
+                    rgb(0x7c8298,40),rgb(0x0a1220,0)}));
+            g.fill(new RoundRectangle2D.Float(8,11,w-16,h*.61f,4,4));
+            g.setPaint(rgb(0xd5c6a6,55));
+            g.fill(new RoundRectangle2D.Float(11,h*.58f,w-22,1.4f,1,1));
+        }else{
+            g.setPaint(new LinearGradientPaint(0,0,0,h,
+                new float[]{0,.68f,.91f,1},
+                new Color[]{rgb(0xfdfcf6,0),rgb(0xfdfcf6,0),
+                    rgb(0xffffff,72),rgb(0x8c9aa3,110)}));
+            g.fill(new RoundRectangle2D.Float(8,h*.56f,w-16,h*.38f,4,4));
+            g.setPaint(rgb(0x9caaaf,46));
+            g.fill(new RoundRectangle2D.Float(w*.52f,9,1,h-28,1,1));
+            g.setPaint(rgb(0xe4c897,75));
+            g.fill(new RoundRectangle2D.Float(8,h-18,w-16,1.2f,1,1));
+        }
         g.dispose();
         save(name,im);
     }
