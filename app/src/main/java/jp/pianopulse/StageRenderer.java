@@ -19,7 +19,11 @@ import android.os.SystemClock;
 final class StageRenderer {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final ScenicBackdrop scenery;
-    StageRenderer(Context context){scenery=new ScenicBackdrop(context);}
+    private final NoteSkin skin;
+    StageRenderer(Context context){
+        scenery=new ScenicBackdrop(context);
+        skin=new NoteSkin(context);
+    }
     void reloadBackdrop(Context context){scenery.reload(context);}
     private final RectF rect=new RectF();
     private final Path path=new Path();
@@ -148,22 +152,30 @@ final class StageRenderer {
                 float far=Math.max(top,Math.min(line,tailY));
                 if(n.started)near=line;
                 if(n.type==Chart.Note.HOLD){
-                    rounded(c,x-half*.86f,far,x+half*.86f,near,
-                        Math.max(3*dp,half*.30f),n.started?0x9977f1df:0x8894d7cc);
-                    rounded(c,x-half*.32f,far,x+half*.32f,near,dp,
-                        n.started?0xaaa6ffec:0x44eeffff);
+                    if(!skin.ribbon(c,x,far,near,half*.90f,false,n.started)){
+                        rounded(c,x-half*.86f,far,x+half*.86f,near,
+                            Math.max(3*dp,half*.30f),n.started?0x9977f1df:0x8894d7cc);
+                        rounded(c,x-half*.32f,far,x+half*.32f,near,dp,
+                            n.started?0xaaa6ffec:0x44eeffff);
+                    }
                 }else{
                     // A fixed arrow-like connection from start key to target key.
                     float targetScale=.81f+.19f*Math.max(0,Math.min(1,tailProgress));
                     float targetX=w*.5f+(KeyboardViewport.centerX(n.targetKey,margin,w-margin*2,keys,stacked)-w*.5f)*targetScale;
-                    solid(n.reached?0xffa1f4dd:0xffbbaef3);
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(Math.max(5*dp,kw*.17f)*scale);
-                    p.setStrokeCap(Paint.Cap.ROUND);
-                    c.drawLine(x,near,targetX,far,p);
-                    p.setStyle(Paint.Style.FILL);
-                    solid(n.reached?0xffd4fff5:0xffede5ff);
-                    c.drawCircle(targetX,far,Math.max(3*dp,half*.37f),p);
+                    if(!skin.slideRibbon(c,x,near,targetX,far,
+                                           Math.max(5*dp,kw*.17f)*scale)){
+                        solid(n.reached?0xffa1f4dd:0xffbbaef3);
+                        p.setStyle(Paint.Style.STROKE);
+                        p.setStrokeWidth(Math.max(5*dp,kw*.17f)*scale);
+                        p.setStrokeCap(Paint.Cap.ROUND);
+                        c.drawLine(x,near,targetX,far,p);
+                        p.setStyle(Paint.Style.FILL);
+                    }
+                    if(!skin.head(c,targetX,far,Math.max(3*dp,half*.35f),
+                                  Math.max(3*dp,thick*.56f),Chart.Note.SLIDE,false)){
+                        solid(n.reached?0xffd4fff5:0xffede5ff);
+                        c.drawCircle(targetX,far,Math.max(3*dp,half*.37f),p);
+                    }
                 }
                 if(y>top-12*dp && y<line+18*dp){
                     solid(n.type==Chart.Note.HOLD?MINT:LAVENDER);
@@ -185,11 +197,13 @@ final class StageRenderer {
             int base=n.type==Chart.Note.HOLD?MINT:
                 n.type==Chart.Note.SLIDE?LAVENDER:
                 upper?0xffc6b6f5:isBlack?LAVENDER:LIGHT;
-            rounded(c,x-half,y-thick*.64f,x+half,y+thick*.12f,thick*.26f,base);
-            rounded(c,x-half+dp,y-thick*.64f,x+half-dp,y-thick*.45f,dp,
-                0xfff3fcff);
-            rounded(c,x-half,y+thick*.08f,x+half,y+thick*.30f,dp,
-                isBlack?0x996f5e9d:0x9968c9c2);
+            if(!skin.head(c,x,y,half,thick,n.type,isBlack)){
+                rounded(c,x-half,y-thick*.64f,x+half,y+thick*.12f,thick*.26f,base);
+                rounded(c,x-half+dp,y-thick*.64f,x+half-dp,y-thick*.45f,dp,
+                    0xfff3fcff);
+                rounded(c,x-half,y+thick*.08f,x+half,y+thick*.30f,dp,
+                    isBlack?0x996f5e9d:0x9968c9c2);
+            }
             // Both octaves share x in the two-row layout. A visible octave
             // marker differentiates C4 and C5, including simultaneous chords.
             if(stacked){
@@ -212,13 +226,15 @@ final class StageRenderer {
             int key=octave*12+Chart.WHITE[i];
             float x=margin+(prefix+i)*kw;
             boolean hit=active[key]>0 || flashes[key]>SystemClock.uptimeMillis();
-            rounded(c,x+.5f*dp,top+2*dp,x+kw-.5f*dp,bottom-dp,3*dp,
-                hit?0xffb5f7e8:0xffe7e5df);
-            // Thin porcelain highlight and slate bevel, without per-key gradients.
-            rounded(c,x+1.5f*dp,top+3*dp,x+kw-1.5f*dp,top+7*dp,2*dp,
-                hit?0xffe4fff4:0xaaffffff);
-            rounded(c,x+1.8f*dp,bottom-9*dp,x+kw-1.8f*dp,bottom-1.5f*dp,
-                2*dp,hit?0xff77c8b8:0xffa6abb3);
+            if(!skin.key(c,x+.5f*dp,top+2*dp,x+kw-.5f*dp,bottom-dp,
+                         false,hit)){
+                rounded(c,x+.5f*dp,top+2*dp,x+kw-.5f*dp,bottom-dp,3*dp,
+                    hit?0xffb5f7e8:0xffe7e5df);
+                rounded(c,x+1.5f*dp,top+3*dp,x+kw-1.5f*dp,top+7*dp,2*dp,
+                    hit?0xffe4fff4:0xaaffffff);
+                rounded(c,x+1.8f*dp,bottom-9*dp,x+kw-1.8f*dp,bottom-1.5f*dp,
+                    2*dp,hit?0xff77c8b8:0xffa6abb3);
+            }
             solid(hit?0xff183d46:0xff465263);
             p.setTypeface(labels);
             p.setTextSize(Math.max(8*dp,Math.min(12*dp,kw*.34f)));
@@ -229,14 +245,17 @@ final class StageRenderer {
             int key=octave*12+Chart.BLACK[i];
             float x=margin+(prefix+Chart.BLACK_BOUNDARIES[i])*kw;
             boolean hit=active[key]>0 || flashes[key]>SystemClock.uptimeMillis();
-            rounded(c,x-kw*.30f,top+dp,x+kw*.30f,top+kh*.60f,2.5f*dp,
-                hit?0xffb8a6e0:0xff101c2d);
-            rounded(c,x-kw*.245f,top+2*dp,x+kw*.245f,top+kh*.43f,2*dp,
-                hit?0xffe0d6ff:0xff26364b);
-            rounded(c,x-kw*.23f,top+3*dp,x+kw*.23f,top+5*dp,dp,
-                hit?0xffe9e0fc:0x887b8d99);
-            rounded(c,x-kw*.24f,top+kh*.51f,x+kw*.24f,top+kh*.59f,dp,
-                hit?0xffaa9bed:0xff0c1525);
+            if(!skin.key(c,x-kw*.30f,top+dp,x+kw*.30f,
+                         top+kh*.60f,true,hit)){
+                rounded(c,x-kw*.30f,top+dp,x+kw*.30f,top+kh*.60f,2.5f*dp,
+                    hit?0xffb8a6e0:0xff101c2d);
+                rounded(c,x-kw*.245f,top+2*dp,x+kw*.245f,top+kh*.43f,2*dp,
+                    hit?0xffe0d6ff:0xff26364b);
+                rounded(c,x-kw*.23f,top+3*dp,x+kw*.23f,top+5*dp,dp,
+                    hit?0xffe9e0fc:0x887b8d99);
+                rounded(c,x-kw*.24f,top+kh*.51f,x+kw*.24f,top+kh*.59f,dp,
+                    hit?0xffaa9bed:0xff0c1525);
+            }
         }
     }
     private void keyboard(Canvas c,float w,float margin,float line,float bottom,float dp,
@@ -279,9 +298,13 @@ final class StageRenderer {
             float fade=remaining>0?VisualMotion.fade(t):0;
             int glow=key>=12?0xffc3bbeb:0xffa2e9d9;
             // One soft, compact bloom. No radial fireworks or repeated rings.
-            solid(Color.argb((int)(8+fade*32+(held?13:0)),
-                Color.red(glow),Color.green(glow),Color.blue(glow)));
-            c.drawCircle(x,y,kw*(held?.23f:.15f+VisualMotion.easeOut(t)*.31f),p);
+            if(!skin.sheen(c,x,y,
+                    kw*(held?.24f:.20f+VisualMotion.easeOut(t)*.47f),
+                    (int)(fade*116+(held?33:0)))){
+                solid(Color.argb((int)(8+fade*32+(held?13:0)),
+                    Color.red(glow),Color.green(glow),Color.blue(glow)));
+                c.drawCircle(x,y,kw*(held?.23f:.15f+VisualMotion.easeOut(t)*.31f),p);
+            }
             if(remaining>0){
                 solid(Color.argb((int)(fade*86),230,232,206));
                 p.setStyle(Paint.Style.STROKE);
