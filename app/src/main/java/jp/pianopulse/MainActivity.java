@@ -386,7 +386,7 @@ public final class MainActivity extends Activity {
         static final int BG=0xff111a29, PANEL=0xff1b293d, INK=0xffeff2f2, SUB=0xffaab6c9,
             MINT=0xff57e5ca, GOLD=0xffffce83, IVORY=0xfff5eddb, BLACK=0xff111a2a;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final StageRenderer stage=new StageRenderer();
+        final StageRenderer stage=new StageRenderer(MainActivity.this);
         final Typeface header = Typeface.create("sans-serif-light", Typeface.NORMAL);
         final Typeface body = Typeface.create("sans-serif-medium", Typeface.NORMAL);
         final RectF tmp = new RectF();
@@ -443,8 +443,8 @@ public final class MainActivity extends Activity {
             effects=StageSettings.effect(prefs.getInt("effects",2));
             backgroundDim=StageSettings.dim(prefs.getInt("backgroundDim",40));
             videoEnabled=prefs.getBoolean("videoBackground",true);
-            keyboardKeys=prefs.getInt("keyboardKeys",12)==24?24:12;
-            stackedKeyboard=prefs.getBoolean("stackedKeyboard",true);
+            keyboardKeys=prefs.getInt("keyboardKeys",24)==24?24:12;
+            stackedKeyboard=prefs.getBoolean("stackedKeyboard",false);
             setOnApplyWindowInsetsListener((view,insets) -> {
                 if(android.os.Build.VERSION.SDK_INT >= 30) {
                     android.graphics.Insets v=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -541,7 +541,8 @@ public final class MainActivity extends Activity {
             clear(); mode=3; invalidate();
         }
         void rr(Canvas c,float a,float b,float d,float e,float radius,int color) {
-            p.setColor(color); tmp.set(a,b,d,e);c.drawRoundRect(tmp,radius,radius,p);
+            p.setShader(null);p.setStyle(Paint.Style.FILL);
+            p.setColor(color);tmp.set(a,b,d,e);c.drawRoundRect(tmp,radius,radius,p);
         }
         void label(Canvas c,String t,float x,float y,float size,int color,Paint.Align align,boolean title) {
             p.setColor(color);p.setTypeface(title?header:body);p.setTextSize(size);p.setTextAlign(align);c.drawText(t,x,y,p);
@@ -549,9 +550,18 @@ public final class MainActivity extends Activity {
         void left(Canvas c,String t,float x,float y,float size,int color){label(c,t,x,y,size,color,Paint.Align.LEFT,false);}
         void center(Canvas c,String t,float y,float size,int color){label(c,t,w/2,y,size,color,Paint.Align.CENTER,false);}
         void right(Canvas c,String t,float x,float y,float size,int color){label(c,t,x,y,size,color,Paint.Align.RIGHT,false);}
-        void button(Canvas c, RectF b, float x,float y,float width,float height,String title,boolean on) {
-            b.set(x,y,x+width,y+height);rr(c,b.left,b.top,b.right,b.bottom,10*dp,on?MINT:PANEL);
-            label(c,title,b.centerX(),b.centerY()+5*dp,14*dp,on?BG:INK,Paint.Align.CENTER,false);
+        void button(Canvas c,RectF b,float x,float y,float width,float height,
+                    String title,boolean on){
+            b.set(x,y,x+width,y+height);
+            rr(c,b.left,b.top,b.right,b.bottom,9*dp,
+                on?0xffb9dcd4:0xb51a2b42);
+            p.setShader(null);p.setColor(on?0x996f9b91:0x8899aaac);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.8f*dp);
+            tmp.set(b.left+.8f*dp,b.top+.8f*dp,b.right-.8f*dp,b.bottom-.8f*dp);
+            c.drawRoundRect(tmp,9*dp,9*dp,p);
+            p.setStyle(Paint.Style.FILL);
+            label(c,title,b.centerX(),b.centerY()+5*dp,14*dp,
+                on?0xff173242:INK,Paint.Align.CENTER,false);
         }
 
         @Override protected void onDraw(Canvas c) {
@@ -559,8 +569,9 @@ public final class MainActivity extends Activity {
             if(!usingVideoFrame())c.drawColor(BG);
             float available = getWidth()-getPaddingLeft()-getPaddingRight();
             h=getHeight()-getPaddingTop()-getPaddingBottom();
-            dp=Math.min(density,h/420f);
-            w = Math.min(available,650*density);
+            // Landscape tablet: draw to the real viewport, not a 650dp portrait strip.
+            dp=Math.min(density,Math.max(.85f,h/540f));
+            w=available;
             if(w<10 || h<10)return;
             x0=getPaddingLeft()+(available-w)/2; y0=getPaddingTop();
             c.save(); c.translate(x0,y0);
@@ -601,9 +612,10 @@ public final class MainActivity extends Activity {
                 drawGame(c, mode==1?now():mode==4?frozen:0);
                 if(mode==4) {
                     c.drawColor(0xd9111a29);
-                    center(c,"一時停止",h*.43f,30*dp,INK);
-                    button(c,primary,w*.16f,h*.51f,w*.68f,49*dp,"つづける",true);
-                    button(c,secondary,w*.16f,h*.51f+59*dp,w*.68f,47*dp,"曲選択へ",false);
+                    center(c,"一時停止",h*.42f,30*dp,INK);
+                    float bw=Math.min(w*.40f,320*dp);
+                    button(c,primary,(w-bw)/2,h*.50f,bw,49*dp,"つづける",true);
+                    button(c,secondary,(w-bw)/2,h*.50f+59*dp,bw,47*dp,"曲選択へ",false);
                 }
                 if(mode==1 || mode==2) postInvalidateOnAnimation();
             }
@@ -611,6 +623,7 @@ public final class MainActivity extends Activity {
         }
 
         void drawMenu(Canvas c) {
+            if(w>h*1.25f){drawMenuLandscape(c);return;}
             stage.backdrop(c,w,h,0,57);
             float x=18*dp, top=h*.10f, available=w-2*x;
             left(c,"M I S T   S O N A T A    /    P I A N O",x,top,11*dp,MINT);
@@ -636,6 +649,96 @@ public final class MainActivity extends Activity {
             button(c,settingsButton,x,oy,available,39*dp,"演奏設定  /  速度・光・判定",false);
         }
 
+        // Wide, airy layouts designed for 11-inch landscape tablets.
+        void drawMenuLandscape(Canvas c){
+            stage.backdrop(c,w,h,SystemClock.uptimeMillis(),47);
+            float left=w*.065f;
+            float right=w*.515f, panelW=w*.415f;
+            left(c,"P I A N O P U L S E   /   M O O N L A K E",left,h*.23f,12*dp,GOLD);
+            label(c,"PianoPulse",left,h*.39f,Math.min(52*dp,h*.10f),
+                INK,Paint.Align.LEFT,true);
+            left(c,"夜の湖に、鍵盤の音を灯す。",left,h*.46f,16*dp,SUB);
+            rr(c,left,h*.50f,left+w*.31f,h*.503f,dp,0x88c8dbd3);
+            left(c,"24 KEYS  •  ORIGINAL MUSIC  •  MOONLIGHT",
+                left,h*.56f,11*dp,MINT);
+            left(c,"自分の曲を取り込み、譜面を編集して演奏。",left,h*.63f,12*dp,SUB);
+            float top=h*.17f, row=Math.min(64*dp,h*.105f);
+            float gap=Math.min(10*dp,h*.014f);
+            for(int i=0;i<3;i++){
+                float y=top+i*(row+gap);
+                songButtons[i].set(right,y,right+panelW,y+row);
+                rr(c,right,y,right+panelW,y+row,10*dp,0xb617273b);
+                left(c,String.format(java.util.Locale.US,"%02d",i+1),
+                    right+14*dp,y+row*.57f,13*dp,GOLD);
+                left(c,Chart.TITLES[i],right+54*dp,y+row*.53f,17*dp,INK);
+                left(c,Chart.LEVELS[i],right+54*dp,y+row*.80f,10*dp,SUB);
+                int best=prefs.getInt("best"+i,0);
+                right(c,best>0?String.format(java.util.Locale.US,"%,d",best):"▶",
+                    right+panelW-16*dp,y+row*.63f,13*dp,MINT);
+            }
+            float y=top+3*(row+gap)+6*dp;
+            button(c,importButton,right,y,panelW,47*dp,
+                importedPitches==null?"音声・動画から譜面を作成":"音声・動画 / 前回の曲",true);
+            button(c,practice,right,y+54*dp,panelW,43*dp,"フリー演奏",false);
+            button(c,settingsButton,right,y+103*dp,panelW,43*dp,
+                "演奏設定  /  鍵盤・速度・演出",false);
+        }
+        void settingRowAt(Canvas c,float x,float y,float bw,String name,String value,
+                          RectF minus,RectF plus){
+            rr(c,x,y,x+bw,y+43*dp,8*dp,0xbb1b293d);
+            button(c,minus,x+4*dp,y+4*dp,33*dp,34*dp,"−",false);
+            button(c,plus,x+bw-37*dp,y+4*dp,33*dp,34*dp,"＋",false);
+            label(c,name+"   "+value,x+bw*.5f,y+27*dp,
+                13*dp,INK,Paint.Align.CENTER,false);
+        }
+        void drawSettingsLandscape(Canvas c){
+            stage.backdrop(c,w,h,SystemClock.uptimeMillis(),60);
+            left(c,"P I A N O P U L S E   /   S E T T I N G S",
+                w*.075f,h*.13f,12*dp,GOLD);
+            left(c,"演奏設定",w*.075f,h*.22f,29*dp,INK);
+            float lx=w*.075f,rx=w*.525f,bw=w*.40f;
+            float sy=h*.29f,gap=Math.min(74*dp,h*.13f);
+            settingRowAt(c,lx,sy,bw,"ノーツ速度",visualSpeed+"%",speedMinus,speedPlus);
+            String[] names={"なし","弱","標準","強"};
+            settingRowAt(c,lx,sy+gap,bw,"打鍵エフェクト",names[effects],
+                effectMinus,effectPlus);
+            settingRowAt(c,lx,sy+gap*2,bw,"背景の暗さ",backgroundDim+"%",
+                dimMinus,dimPlus);
+            settingRowAt(c,lx,sy+gap*3,bw,"判定補正",
+                (offset>0?"+":"")+offset+"ms",offsetMinus,offsetPlus);
+            settingRowAt(c,rx,sy,bw,"動画背景",videoEnabled?"ON":"OFF",
+                videoMinus,videoPlus);
+            settingRowAt(c,rx,sy+gap,bw,"ピアノ鍵盤",keyboardKeys+"鍵",
+                keysMinus,keysPlus);
+            settingRowAt(c,rx,sy+gap*2,bw,"24鍵の表示",
+                stackedKeyboard?"上下2段":"横一列",layoutMinus,layoutPlus);
+            left(c,"11インチ横画面では24鍵の横一列がおすすめです。",
+                rx,sy+gap*3+25*dp,12*dp,SUB);
+            button(c,settingsBack,w*.37f,h-66*dp,w*.26f,42*dp,
+                "曲選択へ戻る",true);
+        }
+        void drawResultsLandscape(Canvas c){
+            stage.backdrop(c,w,h,SystemClock.uptimeMillis(),60);
+            center(c,"R E S U L T   /   "+songTitle(),h*.15f,13*dp,GOLD);
+            label(c,chart.rank(),w*.285f,h*.48f,95*dp,GOLD,Paint.Align.CENTER,true);
+            label(c,String.format(java.util.Locale.US,"%,d",chart.score())+
+                (newBest?"   NEW BEST":""),w*.285f,h*.60f,22*dp,
+                INK,Paint.Align.CENTER,false);
+            float x=w*.53f,bw=w*.38f,y=h*.28f;
+            rr(c,x,y,x+bw,y+h*.26f,11*dp,0xc313263a);
+            String[] names={"PERFECT","GREAT","GOOD","MISS"};
+            int[] totals={chart.perfect,chart.great,chart.good,chart.missed};
+            for(int i=0;i<4;i++){
+                float xx=x+bw*(i+.5f)/4;
+                label(c,names[i],xx,y+34*dp,10*dp,SUB,Paint.Align.CENTER,false);
+                label(c,""+totals[i],xx,y+62*dp,19*dp,INK,Paint.Align.CENTER,false);
+            }
+            label(c,"最大コンボ  "+chart.bestCombo,
+                x+bw*.5f,y+h*.26f+29*dp,14*dp,MINT,Paint.Align.CENTER,false);
+            button(c,primary,x,y+h*.26f+48*dp,bw,44*dp,"もう一度",true);
+            button(c,secondary,x,y+h*.26f+101*dp,bw,44*dp,"曲選択へ",false);
+        }
+
         void settingRow(Canvas c,float y,String name,String value,RectF minus,RectF plus) {
             float x=18*dp;
             rr(c,x,y,w-x,y+43*dp,9*dp,PANEL);
@@ -644,6 +747,7 @@ public final class MainActivity extends Activity {
             center(c,name+"   "+value,y+27*dp,13*dp,INK);
         }
         void drawSettings(Canvas c) {
+            if(w>h*1.25f){drawSettingsLandscape(c);return;}
             stage.backdrop(c,w,h,0,58);
             left(c,"P I A N O P U L S E  /  S E T T I N G S",18*dp,h*.11f,11*dp,MINT);
             left(c,"演奏設定",18*dp,h*.18f,Math.min(30*dp,w*.085f),INK);
@@ -711,6 +815,7 @@ public final class MainActivity extends Activity {
         }
 
         void drawResults(Canvas c) {
+            if(w>h*1.25f){drawResultsLandscape(c);return;}
             stage.backdrop(c,w,h,0,58);
             float x=19*dp, top=h*.13f;
             center(c,"R E S U L T   /   "+songTitle(),top,13*dp,MINT);
