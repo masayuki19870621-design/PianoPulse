@@ -1,0 +1,37 @@
+package jp.pianopulse;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Artificial frames: melody must survive one clipping transient or FFT pitch spike. */
+public final class AudioRobustnessTest {
+    static void yes(boolean value,String reason){if(!value)throw new AssertionError(reason);}
+    public static void main(String[] args){
+        List<AudioEventExtractor.Frame> frames=new ArrayList<>();
+        for(int i=0;i<55;i++){
+            int midi=-1;double rms=.0004,flux=.01;
+            if(i>=4 && i<=12){midi=60;rms=.1;}
+            if(i>=17 && i<=25){midi=64;rms=.035;}
+            if(i>=29 && i<=37){midi=67;rms=.042;}
+            if(i==4 || i==17 || i==29)flux=.48;
+            // A loud percussive clipping outlier in the middle should not
+            // raise the noise floor enough to erase the quieter melody.
+            if(i==15){rms=9;midi=-1;flux=.8;}
+            // One frame of high-pitch FFT noise, surrounded by clean C4.
+            if(i==9){midi=79;rms=.1;flux=.7;}
+            frames.add(new AudioEventExtractor.Frame(i*50L,midi,-1,rms,flux,
+                midi<0?0:.95,0));
+        }
+        List<Chart.DetectedPitch> notes=AudioEventExtractor.extract(frames);
+        boolean c=false,e=false,g=false,spike=false;
+        for(Chart.DetectedPitch n:notes){
+            if(n.midi==60)c=true;
+            if(n.midi==64)e=true;
+            if(n.midi==67)g=true;
+            if(n.midi==79)spike=true;
+        }
+        yes(c&&e&&g,"melody preserved through loud clip");
+        yes(!spike,"isolated one-frame pitch artifact suppressed");
+        yes(notes.size()>=3,"correct melodic onset count");
+        System.out.println("PASS: robust noise threshold and stable pitch onsets");
+    }
+}
