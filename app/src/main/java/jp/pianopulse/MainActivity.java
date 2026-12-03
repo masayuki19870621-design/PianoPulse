@@ -8,6 +8,13 @@ import android.net.Uri;
 import android.provider.OpenableColumns;
 import android.widget.Toast;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Button;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
+import android.text.TextUtils;
 import android.app.ProgressDialog;
 import android.app.AlertDialog;
 import java.io.*;
@@ -507,23 +514,115 @@ public final class MainActivity extends Activity {
             .setNegativeButton("難易度を変更",(d,w)->chooseImportedDifficulty())
             .show();
     }
-    /** Select a chart after import, or retry the previous imported song. */
-    private void chooseImportedDifficulty(){
-        if(importedPitches==null || importedPitches.isEmpty() || importedFile==null){
+    private int difficultyDp(float size) {
+        return Math.round(size * getResources().getDisplayMetrics().density);
+    }
+
+    /** Large, accessible difficulty buttons for landscape tablets. */
+    private void chooseImportedDifficulty() {
+        if (importedPitches==null || importedPitches.isEmpty() || importedFile==null) {
             Toast.makeText(this,"まず曲を取り込んでください。",Toast.LENGTH_LONG).show();
             return;
         }
-        String[] labels=new String[3];
+        LinearLayout content=new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(difficultyDp(20),difficultyDp(12),
+            difficultyDp(20),difficultyDp(12));
+
+        TextView song=new TextView(this);
+        song.setText(importedTitle);
+        song.setTextSize(18);
+        song.setTextColor(0xfff4eee0);
+        song.setMaxLines(2);
+        song.setEllipsize(TextUtils.TruncateAt.END);
+        content.addView(song);
+
+        TextView intro=new TextView(this);
+        intro.setText("解析完了  /  "+String.format(Locale.JAPAN,"%.1f秒",
+            importedDuration/1000.0)+"  /  "+
+            (game==null?24:game.keyboardKeys)+"鍵\n"+
+            "難易度を選ぶと譜面プレビューに進みます。");
+        intro.setTextSize(13);
+        intro.setTextColor(0xffc6d1d7);
+        intro.setLineSpacing(difficultyDp(3),1f);
+        LinearLayout.LayoutParams introParams=new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        introParams.topMargin=difficultyDp(8);
+        introParams.bottomMargin=difficultyDp(15);
+        content.addView(intro,introParams);
+
+        LinearLayout choices=new LinearLayout(this);
+        choices.setOrientation(LinearLayout.HORIZONTAL);
+        final AlertDialog picker=new AlertDialog.Builder(this)
+            .setTitle("難易度を選ぶ")
+            .setView(content)
+            .setNegativeButton("閉じる",null)
+            .create();
+        final String[] hints={"ノーツ少なめ","標準・おすすめ","ノーツ多め"};
+        final int[] outlines={0xff77d4cf,0xffeacb89,0xffc3acf2};
+        boolean anyNotes=false;
         for(int i=0;i<3;i++){
+            final int difficulty=i;
             int count=getEdits(i).count();
-            labels[i]=ImportedChartBuilder.NAMES[i]+"  /  "+count+" ノーツ"+
-                (hasSavedEdits(i)?"（編集済み）":"");
+            boolean edited=hasSavedEdits(i);
+            Button button=new Button(this);
+            button.setAllCaps(false);
+            button.setGravity(Gravity.CENTER);
+            button.setText(ImportedChartBuilder.NAMES[i]+"\n"+hints[i]+"\n"+
+                (count==0?"ノーツなし":count+" ノーツ")+
+                (edited?"\n編集済み":""));
+            button.setContentDescription(ImportedChartBuilder.NAMES[i]+"、"+
+                hints[i]+"、"+(count==0?"ノーツなし、選べません":
+                count+"ノーツ、タップで譜面を確認")+
+                (edited?"、編集済み":""));
+            button.setTextSize(17);
+            button.setTextColor(0xfff4eee7);
+            button.setLineSpacing(difficultyDp(3),1f);
+            button.setPadding(difficultyDp(5),difficultyDp(8),
+                difficultyDp(5),difficultyDp(8));
+            GradientDrawable background=new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff293e53,0xff142639});
+            background.setCornerRadius(difficultyDp(14));
+            background.setStroke(
+                difficultyDp(i==ImportedChartBuilder.NORMAL?3:2),outlines[i]);
+            button.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x55ffffff),background,null));
+            button.setEnabled(count>0);
+            if(count==0)button.setAlpha(.45f);
+            else anyNotes=true;
+            button.setOnClickListener(view->{
+                picker.dismiss();
+                showPreview(difficulty);
+            });
+            LinearLayout.LayoutParams buttonParams=new LinearLayout.LayoutParams(
+                0,difficultyDp(145),1f);
+            buttonParams.setMargins(difficultyDp(5),0,difficultyDp(5),0);
+            choices.addView(button,buttonParams);
         }
-        // Android AlertDialog does not reliably display setItems when a
-        // message is also set. Show only the list and details in preview.
-        new AlertDialog.Builder(this).setTitle("難易度を選択 / "+importedTitle)
-            .setItems(labels,(dialog,which)->showPreview(which))
-            .setNegativeButton("戻る",null).show();
+        content.addView(choices);
+        TextView footer=new TextView(this);
+        footer.setText(anyNotes
+            ?"EASY：少なめ  /  NORMAL：標準・おすすめ  /  HARD：多め\n"+
+             "譜面の確認後、「演奏開始」または「ノーツを編集」を選べます。"
+            :"ノーツが検出されませんでした。音声が明瞭な動画を再取り込みしてください。");
+        footer.setTextSize(12);
+        footer.setTextColor(0xffbdc6cd);
+        footer.setGravity(Gravity.CENTER);
+        footer.setLineSpacing(difficultyDp(3),1f);
+        LinearLayout.LayoutParams footerParams=new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        footerParams.topMargin=difficultyDp(14);
+        content.addView(footer,footerParams);
+        picker.show();
+        if(picker.getWindow()!=null){
+            int width=getResources().getDisplayMetrics().widthPixels;
+            picker.getWindow().setLayout(
+                Math.min(Math.round(width*.90f),difficultyDp(950)),
+                WindowManager.LayoutParams.WRAP_CONTENT);
+        }
     }
     private void importOrReplay(){
         if(importedFile==null || importedPitches==null){
