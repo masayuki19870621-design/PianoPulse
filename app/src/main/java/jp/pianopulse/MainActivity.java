@@ -11,6 +11,8 @@ import android.widget.FrameLayout;
 import android.app.ProgressDialog;
 import android.app.AlertDialog;
 import java.io.*;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipEntry;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
@@ -24,7 +26,7 @@ import android.util.SparseIntArray;
 import android.view.*;
 
 public final class MainActivity extends Activity {
-    private static final int PICK_MEDIA=301, PICK_BACKGROUND=302;
+    private static final int PICK_MEDIA=301, PICK_BACKGROUND=302, PICK_LAYER_PACK=303;
     private final ExecutorService importWorker=Executors.newSingleThreadExecutor();
     private File importedFile;
     private String importedTitle="取り込んだ曲";
@@ -93,6 +95,80 @@ public final class MainActivity extends Activity {
                 Toast.LENGTH_LONG).show();
         }
     }
+    private void pickLayerPack(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/zip");
+        try{startActivityForResult(i,PICK_LAYER_PACK);}
+        catch(Exception e){
+            Toast.makeText(this,"ZIPを選択できません: "+e.getMessage(),
+                Toast.LENGTH_LONG).show();
+        }
+    }
+    private void importLayerPack(Uri uri){
+        importWorker.execute(()->{
+            File pending=new File(getCacheDir(),
+                "pianopulse-layers-"+System.nanoTime()+".zip");
+            File destination=new File(getFilesDir(),ArtPackValidator.PACK_FILE);
+            File backup=new File(getFilesDir(),ArtPackValidator.PACK_FILE+".previous");
+            try{
+                try(InputStream in=getContentResolver().openInputStream(uri);
+                    OutputStream out=new BufferedOutputStream(new FileOutputStream(pending))){
+                    if(in==null)throw new IOException("ZIPを開けません");
+                    byte[] bytes=new byte[64*1024];int n;long total=0;
+                    while((n=in.read(bytes))!=-1){
+                        total+=n;
+                        if(total>ArtPackValidator.MAX_ARCHIVE_BYTES)
+                            throw new IOException("アートパックは14MB以下にしてください");
+                        out.write(bytes,0,n);
+                    }
+                }
+                ArtPackValidator.Info info=ArtPackValidator.validate(pending);
+                // Validate actual Android decodability, not only PNG headers.
+                try(ZipFile zip=new ZipFile(pending)){
+                    for(String name:new String[]{ArtPackValidator.SCENE,
+                            ArtPackValidator.FOG,ArtPackValidator.FOREGROUND}){
+                        ZipEntry entry=zip.getEntry(name);
+                        BitmapFactory.Options opts=new BitmapFactory.Options();
+                        opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
+                        opts.inSampleSize=4;opts.inScaled=false;
+                        try(InputStream in=zip.getInputStream(entry)){
+                            Bitmap bitmap=BitmapFactory.decodeStream(in,null,opts);
+                            if(bitmap==null)
+                                throw new IOException(name+" を画像として読み込めません");
+                            bitmap.recycle();
+                        }
+                    }
+                }
+                if(backup.exists()&&!backup.delete())
+                    throw new IOException("前回のバックアップを削除できません");
+                boolean hadPrevious=destination.isFile();
+                if(hadPrevious && !destination.renameTo(backup))
+                    throw new IOException("以前の画像を退避できません");
+                if(!pending.renameTo(destination)){
+                    if(hadPrevious)backup.renameTo(destination);
+                    throw new IOException("新しい画像の保存に失敗しました");
+                }
+                backup.delete();
+                // Pack overrides former standalone artwork. No old image loss
+                // on failed ZIP validation or failed renaming.
+                File standalone=new File(getFilesDir(),ScenicBackdrop.CUSTOM_FILE);
+                if(standalone.exists())standalone.delete();
+                runOnUiThread(()->{
+                    game.stage.reloadBackdrop(this);
+                    game.invalidate();
+                    Toast.makeText(this,"高画質レイヤーを適用しました ("+
+                        info.width+"×"+info.height+")",
+                        Toast.LENGTH_LONG).show();
+                });
+            }catch(Exception error){
+                final String message=error.getMessage();
+                runOnUiThread(()->Toast.makeText(this,
+                    "レイヤーZIPを適用できません: "+message,Toast.LENGTH_LONG).show());
+            }finally{pending.delete();}
+        });
+    }
+
     private void importBackground(Uri uri){
         importWorker.execute(()->{
             File staged=new File(getCacheDir(),"pianopulse-artwork-pending");
@@ -115,6 +191,7 @@ public final class MainActivity extends Activity {
                 if(check.outWidth<256 || check.outHeight<256 ||
                     check.outWidth>12000 || check.outHeight>12000)
                     throw new IOException("対応する画像は256px以上、12000px以下です");
+                // If a layer pack is active, a standalone image must supersede it.
                 File destination=new File(getFilesDir(),ScenicBackdrop.CUSTOM_FILE);
                 if(destination.exists() && !destination.delete())
                     throw new IOException("以前の画像を更新できません");
@@ -125,6 +202,8 @@ public final class MainActivity extends Activity {
                         while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
                     }
                 }
+                File oldPack=new File(getFilesDir(),ArtPackValidator.PACK_FILE);
+                if(oldPack.exists())oldPack.delete();
                 runOnUiThread(()->{
                     game.stage.reloadBackdrop(this);
                     game.invalidate();
@@ -141,6 +220,11 @@ public final class MainActivity extends Activity {
         File custom=new File(getFilesDir(),ScenicBackdrop.CUSTOM_FILE);
         if(custom.exists() && !custom.delete()){
             Toast.makeText(this,"背景を削除できません",Toast.LENGTH_LONG).show();
+            return;
+        }
+        File layers=new File(getFilesDir(),ArtPackValidator.PACK_FILE);
+        if(layers.exists()&&!layers.delete()){
+            Toast.makeText(this,"レイヤーパックを削除できません",Toast.LENGTH_LONG).show();
             return;
         }
         game.stage.reloadBackdrop(this);
@@ -169,6 +253,11 @@ public final class MainActivity extends Activity {
         if(request==PICK_BACKGROUND){
             if(result==RESULT_OK && data!=null && data.getData()!=null)
                 importBackground(data.getData());
+            return;
+        }
+        if(request==PICK_LAYER_PACK){
+            if(result==RESULT_OK && data!=null && data.getData()!=null)
+                importLayerPack(data.getData());
             return;
         }
         if(request!=PICK_MEDIA || result!=RESULT_OK || data==null || data.getData()==null)return;
@@ -468,7 +557,8 @@ public final class MainActivity extends Activity {
         final RectF videoMinus=new RectF(),videoPlus=new RectF();
         final RectF keysMinus=new RectF(),keysPlus=new RectF();
         final RectF layoutMinus=new RectF(),layoutPlus=new RectF();
-        final RectF customBackgroundButton=new RectF(),resetBackgroundButton=new RectF();
+        final RectF customBackgroundButton=new RectF(),
+            layerPackButton=new RectF(),resetBackgroundButton=new RectF();
         final RectF speedMinus=new RectF(), speedPlus=new RectF(),
             effectMinus=new RectF(),effectPlus=new RectF(),
             dimMinus=new RectF(),dimPlus=new RectF();
@@ -786,9 +876,11 @@ public final class MainActivity extends Activity {
                 keysMinus,keysPlus);
             settingRowAt(c,rx,sy+gap*2,bw,"24鍵の表示",
                 stackedKeyboard?"上下2段":"横一列",layoutMinus,layoutPlus);
-            button(c,customBackgroundButton,rx,sy+gap*3,bw*.63f,40*dp,
-                "背景画像を選ぶ",true);
-            button(c,resetBackgroundButton,rx+bw*.65f,sy+gap*3,bw*.35f,40*dp,
+            button(c,customBackgroundButton,rx,sy+gap*3,bw*.34f,40*dp,
+                "背景画像",false);
+            button(c,layerPackButton,rx+bw*.35f,sy+gap*3,bw*.36f,40*dp,
+                "レイヤーZIP",true);
+            button(c,resetBackgroundButton,rx+bw*.72f,sy+gap*3,bw*.28f,40*dp,
                 "初期背景",false);
             left(c,"11インチ横画面では24鍵の横一列がおすすめです。",
                 rx,sy+gap*3+61*dp,11*dp,SUB);
@@ -1004,6 +1096,9 @@ public final class MainActivity extends Activity {
             } else if(mode==5){
                 if(customBackgroundButton.contains(x,y)){
                     MainActivity.this.pickBackground();
+                    return true;
+                } else if(layerPackButton.contains(x,y)){
+                    MainActivity.this.pickLayerPack();
                     return true;
                 } else if(resetBackgroundButton.contains(x,y)){
                     MainActivity.this.resetBackground();
