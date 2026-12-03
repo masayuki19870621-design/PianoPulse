@@ -29,6 +29,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: PianoPulse-v1.7.0-debug
-          path: build/PianoPulse-v1.7.0.apk
+          name: PianoPulse-v1.8.0-debug
+          path: build/PianoPulse-v1.8.0.apk
           if-no-files-found: error
