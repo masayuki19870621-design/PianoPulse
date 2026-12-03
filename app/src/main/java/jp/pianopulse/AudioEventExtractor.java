@@ -71,9 +71,12 @@ final class AudioEventExtractor {
             if(candidate.midi<0 || candidate.strength<.25)continue;
             // Reject one-frame pitch spikes (drums and FFT overtone leakage).
             // A real sustained onset normally appears for at least two hops.
-            boolean stable=f.midi>=0 && (f.midi==before.midi || f.midi==after.midi);
-            if(!stable && i+2<frames.size())
-                stable=after.midi>=0 && after.midi==frames.get(i+2).midi;
+            boolean stable=candidate.midi>=0 &&
+                (candidate.midi==before.midi || candidate.midi==after.midi);
+            // If the following frame has a cleaner fundamental, compare that
+            // chosen candidate to the next frame, not an unrelated after-note.
+            if(!stable && candidate==after && i+2<frames.size())
+                stable=candidate.midi==frames.get(i+2).midi;
             if(!stable)continue;
             // A weak transient can falsely look like a different note. Demand
             // continuity if there is no strong onset.
