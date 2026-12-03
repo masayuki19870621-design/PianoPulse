@@ -644,7 +644,8 @@ public final class MainActivity extends Activity {
             stage.backdrop(c,w,h,0,58);
             left(c,"P I A N O P U L S E  /  S E T T I N G S",18*dp,h*.11f,11*dp,MINT);
             left(c,"演奏設定",18*dp,h*.18f,Math.min(30*dp,w*.085f),INK);
-            float top=h*.235f, gap=Math.min(h*.125f,66*dp);
+            float top=h*.225f;
+            float gap=Math.min(66*dp,Math.max(43*dp,(h-top-115*dp)/5f));
             settingRow(c,top,"ノーツ速度",visualSpeed+"%",speedMinus,speedPlus);
             String[] names={"なし","弱","標準","強"};
             settingRow(c,top+gap,"打鍵エフェクト",names[effects],effectMinus,effectPlus);
