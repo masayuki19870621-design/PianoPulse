@@ -143,9 +143,11 @@ final class StageRenderer {
         p.setStyle(Paint.Style.FILL);
     }
     private void notes(Canvas c,float w,float margin,float top,float line,float dp,
-            long t,Chart chart,int speedPercent,int effects,int keys,boolean stacked){
+            long t,Chart chart,int speedPercent,int effects,int keys,
+            boolean stacked,int noteSize){
         long lead=StageSettings.visualLead(Chart.LEAD,speedPercent);
         float height=line-top,kw=(w-margin*2)/KeyboardViewport.visualWhiteCount(keys,stacked);
+        final float noteFactor=StageSettings.noteFactor(noteSize);
         if(chart==null)return;
         // Imported charts may have 1,500 notes. Skip completed/expired prefixes
         // and stop as soon as a future note is beyond the visible window.
@@ -178,8 +180,11 @@ final class StageRenderer {
             float scale=.81f+.19f*Math.max(0,Math.min(1,headProgress));
             float x=w*.5f+(KeyboardViewport.centerX(n.key,margin,w-margin*2,keys,stacked)-w*.5f)*scale;
             boolean isBlack=black(n.key);
-            float half=kw*(isBlack?.23f:.34f)*scale;
-            float thick=Math.max(4*dp,Math.min(12*dp,kw*.31f))*(.70f+.30f*scale);
+            // Visual calibration changes head/tail materials only: x, note
+            // timestamp, keyboard mapping and touch region remain untouched.
+            float half=kw*(isBlack?.23f:.34f)*scale*noteFactor;
+            float thick=Math.max(4*dp,Math.min(12*dp,kw*.31f))*
+                (.70f+.30f*scale)*noteFactor;
             if(n.type!=Chart.Note.TAP){
                 // Tail remains visible until the actual end. It is never tied to
                 // the TAP expiry time or to pointer movement state.
@@ -434,7 +439,7 @@ final class StageRenderer {
     void draw(Canvas c,float w,float h,float margin,float top,float line,float bottom,
             float dp,long time,Chart chart,int[] active,long[] flashes,
             int speedPercent,int effects,int dim,boolean free,boolean videoBackdrop,
-            int keys,boolean wantStacked,boolean reducedDetail){
+            int keys,boolean wantStacked,boolean reducedDetail,int noteSize){
         // Only cosmetic bloom/motes are reduced; notes and hitboxes remain exact.
         int visualEffects=reducedDetail?Math.min(effects,1):effects;
         boolean stacked=KeyboardViewport.stacked(keys,wantStacked);
@@ -448,7 +453,8 @@ final class StageRenderer {
             backdrop(c,w,h,time,dim,reducedDetail);
         }
         track(c,w,margin,top,line,dp,keys,stacked);
-        if(!free)notes(c,w,margin,top,line,dp,time,chart,speedPercent,visualEffects,keys,stacked);
+        if(!free)notes(c,w,margin,top,line,dp,time,chart,speedPercent,
+            visualEffects,keys,stacked,noteSize);
         keyboard(c,w,margin,line,bottom,dp,active,flashes,visualEffects,keys,stacked);
         impacts(c,w,margin,line,dp,flashes,active,visualEffects,keys,stacked,bottom);
     }
