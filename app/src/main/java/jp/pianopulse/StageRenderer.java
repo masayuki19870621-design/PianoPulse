@@ -142,6 +142,38 @@ final class StageRenderer {
         }
         p.setStyle(Paint.Style.FILL);
     }
+    /** One quiet silver reflection moves from distant tail to judgment. */
+    private void holdReflection(Canvas c,float x,float far,float near,float half,
+                                float dp,float phase){
+        if(near-far<14*dp)return;
+        float y=RhythmMotion.mix(far,near,phase);
+        float glow=RhythmMotion.ribbonGlow(phase);
+        c.save();
+        c.clipRect(x-half,far,x+half,near);
+        rounded(c,x-half*.38f,y-4*dp,x+half*.38f,y+3.5f*dp,
+            Math.max(.7f*dp,dp),
+            Color.argb(Math.round(15+49*glow),242,247,226));
+        rounded(c,x-half*.20f,y-1.1f*dp,x+half*.20f,y+1.1f*dp,
+            .8f*dp,Color.argb(Math.round(35+48*glow),241,245,239));
+        c.restore();
+    }
+    /** Small reflected glimmer follows the true SLIDE geometry. */
+    private void slideReflection(Canvas c,float farX,float farY,
+                                 float nearX,float nearY,float dp,float phase){
+        float length=(float)Math.hypot(nearX-farX,nearY-farY);
+        if(length<12*dp)return;
+        float x=RhythmMotion.mix(farX,nearX,phase);
+        float y=RhythmMotion.mix(farY,nearY,phase);
+        float glow=RhythmMotion.ribbonGlow(phase);
+        solid(Color.argb(Math.round(13+45*glow),224,210,245));
+        c.drawCircle(x,y,Math.max(1.1f*dp,2.4f*dp*glow),p);
+        float dx=(nearX-farX)/length,dy=(nearY-farY)/length;
+        solid(Color.argb(Math.round(26+52*glow),239,235,248));
+        p.setStrokeWidth(Math.max(.65f*dp,1.1f*dp));
+        p.setStrokeCap(Paint.Cap.ROUND);
+        c.drawLine(x-dx*2.7f*dp,y-dy*2.7f*dp,
+            x+dx*2.7f*dp,y+dy*2.7f*dp,p);
+    }
     private void notes(Canvas c,float w,float margin,float top,float line,float dp,
             long t,Chart chart,int speedPercent,int effects,int keys,
             boolean stacked,int noteSize){
@@ -200,6 +232,9 @@ final class StageRenderer {
                         rounded(c,x-half*.32f,far,x+half*.32f,near,dp,
                             n.started?0xaaa6ffec:0x44eeffff);
                     }
+                    if(effects>=2)
+                        holdReflection(c,x,far,near,half*.90f,dp,
+                            RhythmMotion.ribbonPhase(t,n.at,chart.beat));
                 }else{
                     // A fixed arrow-like connection from start key to target key.
                     float targetScale=.81f+.19f*Math.max(0,Math.min(1,tailProgress));
@@ -213,6 +248,9 @@ final class StageRenderer {
                         c.drawLine(x,near,targetX,far,p);
                         p.setStyle(Paint.Style.FILL);
                     }
+                    if(effects>=2)
+                        slideReflection(c,targetX,far,x,near,dp,
+                            RhythmMotion.ribbonPhase(t,n.at,chart.beat));
                     if(!skin.head(c,targetX,far,Math.max(3*dp,half*.35f),
                                   Math.max(3*dp,thick*.56f),Chart.Note.SLIDE,false)){
                         solid(n.reached?0xffd4fff5:0xffede5ff);
