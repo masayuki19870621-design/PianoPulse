@@ -71,17 +71,11 @@ final class StageHud {
         c.drawBitmap(bitmap,null,rectangle,paint);
         paint.setAlpha(255);
     }
-    /** Keep right-aligned score numbers on a stable 6-character grid. */
-    static String displayScore(int score){
-        return String.format(Locale.US,"%06d",Math.max(0,score));
-    }
-    static String displayTime(long elapsedMs){
-        long ms=Math.max(0,elapsedMs);
-        return String.format(Locale.US,"%d:%02d",ms/60000,(ms/1000)%60);
-    }
+    // The values below are computed from the live Chart, never placeholder data.
+    static String displayScore(int score){return HudMetrics.score(score);}
+    static String displayTime(long elapsedMs){return HudMetrics.time(elapsedMs);}
     static float progress(long now,long lead,long end){
-        if(end<=lead)return 0;
-        return Math.max(0,Math.min(1,(now-lead)/(float)(end-lead)));
+        return HudMetrics.progress(now,lead,end);
     }
     private static String shortName(String title){
         if(title==null || title.isEmpty())return "PIANO PULSE";
@@ -162,7 +156,7 @@ final class StageHud {
                 displayTime(Math.max(0,chart.end-Chart.LEAD)),
                 railEnd+11*dp,railY+3*dp,10*dp,SUB,Paint.Align.LEFT,false);
         }else{
-            text(c,"24 KEYS  /  C4—B5",railEnd+11*dp,
+            text(c,HudMetrics.keyRange(chart==null?24:chart.keyCount),railEnd+11*dp,
                 railY+3*dp,10*dp,SUB,Paint.Align.LEFT,false);
         }
     }
