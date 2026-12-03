@@ -85,7 +85,7 @@ final class StageHud {
     }
     void draw(Canvas c,float w,float h,float dp,float margin,float fieldTop,
               long playbackMs,Chart chart,String title,String level,
-              RectF pause,boolean practice){
+              RectF pause,boolean practice,int keyCount){
         final float left=margin+4*dp;
         final float top=7*dp;
         final float railY=Math.max(63*dp,fieldTop-14*dp);
@@ -115,7 +115,7 @@ final class StageHud {
             Paint.Align.LEFT,false);
         text(c,shortName(practice?"Free Play":title),
             tx,top+35*dp,19*dp,IVORY,Paint.Align.LEFT,true);
-        String subtitle=practice?"24 KEYS / PIANO PRACTICE":
+        String subtitle=practice?HudMetrics.keyRange(keyCount)+" / PRACTICE":
             (level==null?"":level);
         text(c,subtitle,tx,top+49*dp,10*dp,SUB,Paint.Align.LEFT,false);
         float statRight=pauseLeft-13*dp;
@@ -163,7 +163,7 @@ final class StageHud {
                 displayTime(Math.max(0,chart.end-Chart.LEAD)),
                 railEnd+11*dp,railY+3*dp,10*dp,SUB,Paint.Align.LEFT,false);
         }else{
-            text(c,HudMetrics.keyRange(chart==null?24:chart.keyCount),railEnd+11*dp,
+            text(c,HudMetrics.keyRange(keyCount),railEnd+11*dp,
                 railY+3*dp,10*dp,SUB,Paint.Align.LEFT,false);
         }
     }
