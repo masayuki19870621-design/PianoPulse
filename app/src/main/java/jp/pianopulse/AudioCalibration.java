@@ -28,6 +28,8 @@ final class AudioCalibration {
     }
     long nextScheduled(){return triggered<TOTAL_PULSES?scheduledAt(triggered):-1;}
     int triggered(){return triggered;}
+    long lastPulseAt(){return triggered==0?0:actualPulses[triggered-1];}
+    int expectedMeasurements(){return TOTAL_PULSES-WARMUP;}
     int samples(){return sampleCount;}
     boolean finished(){return triggered==TOTAL_PULSES;}
     /** Call when SoundPool.play is actually requested on the UI thread. */
