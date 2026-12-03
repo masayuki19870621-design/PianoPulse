@@ -204,12 +204,15 @@ final class Chart {
     }
     /** Movement may cross other keys. A brief detour does not fail a gesture. */
     void move(int pointer,int key,long now){
-        advance(now);
+        // InputDispatcher can batch the final MOVE at exactly the note end.
+        // Apply the arrived key BEFORE expiration: otherwise advance() would
+        // fail a valid SLIDE because it still saw the previous key.
         for(Note n:activeGestures)if(n.pointer==pointer && n.verdict==0){
             n.currentKey=key;
             if(n.type==Note.SLIDE && key==n.targetKey && now>=n.at)
                 n.reached=true;
         }
+        advance(now);
     }
     /** An early release fails; release close to the end is accepted. */
     int release(int pointer,long now){
