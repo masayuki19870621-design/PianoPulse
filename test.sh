@@ -9,6 +9,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT" \
   app/src/main/java/jp/pianopulse/KeyboardViewport.java \
   app/src/main/java/jp/pianopulse/VisualMotion.java \
   app/src/main/java/jp/pianopulse/ArtPackValidator.java \
+  app/src/main/java/jp/pianopulse/FrameTimingStats.java \
   app/src/main/java/jp/pianopulse/StageSettings.java \
   app/src/main/java/jp/pianopulse/PlaybackTimeline.java \
   app/src/main/java/jp/pianopulse/ImportedChartBuilder.java \
@@ -19,7 +20,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT" \
   tests/ChartTest.java tests/StageSettingsTest.java tests/GestureTest.java \
   tests/PlaybackTimelineTest.java tests/ImportedAnalysisTest.java \
   tests/EditableChartTest.java tests/TimelineEditorTest.java tests/TwoOctaveTest.java \
-  tests/KeyboardViewportTest.java tests/AudioRobustnessTest.java tests/VisualMotionTest.java tests/ArtPackValidatorTest.java
+  tests/KeyboardViewportTest.java tests/AudioRobustnessTest.java tests/VisualMotionTest.java tests/ArtPackValidatorTest.java tests/FrameTimingStatsTest.java
 java -cp "$OUT" jp.pianopulse.ChartTest
 java -cp "$OUT" jp.pianopulse.StageSettingsTest
 java -cp "$OUT" jp.pianopulse.GestureTest
@@ -32,3 +33,4 @@ java -cp "$OUT" jp.pianopulse.KeyboardViewportTest
 java -cp "$OUT" jp.pianopulse.AudioRobustnessTest
 java -cp "$OUT" jp.pianopulse.VisualMotionTest
 java -cp "$OUT" jp.pianopulse.ArtPackValidatorTest
+java -cp "$OUT" jp.pianopulse.FrameTimingStatsTest
