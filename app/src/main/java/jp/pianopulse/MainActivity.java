@@ -691,6 +691,9 @@ public final class MainActivity extends Activity {
                 if(mode==1 || mode==2) postInvalidateOnAnimation();
             }
             c.restore();
+            // Idle parallax refresh is intentionally slower than gameplay.
+            // Gameplay keeps its own vsync-paced animation and touch timing.
+            if(mode==0 || mode==3 || mode==5)postInvalidateDelayed(50);
         }
 
         void drawMenu(Canvas c) {
