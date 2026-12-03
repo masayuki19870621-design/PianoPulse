@@ -1017,7 +1017,8 @@ public final class MainActivity extends Activity {
                 if(d>0)rr(c,margin,fieldTop-10*dp,margin+(w-2*margin)*d,
                     fieldTop-7*dp,2*dp,MINT);
             }else{
-                left(c,"白鍵も黒鍵も、自由に弾いてみよう",margin+3*dp,53*dp,12*dp,SUB);
+                left(c,"鍵盤をタッチして音名と反応位置を確認できます",
+                    margin+3*dp,53*dp,12*dp,SUB);
             }
             button(c,pauseButton,w-margin-39*dp,9*dp,39*dp,34*dp,mode==2?"‹":"Ⅱ",false);
             c.save(); c.clipRect(margin,fieldTop,w-margin,line);
@@ -1036,8 +1037,21 @@ public final class MainActivity extends Activity {
                 center(c,tags[feedback],
                     fieldTop+(line-fieldTop)*.53f-lift,22*dp,faded);
             }
-            if(mode==2)center(c,keyboardKeys==24?"C4  –  B5":"C4  –  B4",
-                fieldTop+(line-fieldTop)*.51f,23*dp,MINT);
+            if(mode==2){
+                int pressed=-1,pressedCount=0;
+                for(int key=0;key<keyboardKeys;key++){
+                    if(active[key]>0){
+                        if(pressed<0)pressed=key;
+                        pressedCount++;
+                    }
+                }
+                String guide=pressed>=0?
+                    PianoKeys.label(pressed)+(pressedCount>1?
+                        "  +"+(pressedCount-1)+" keys":""):
+                    keyboardKeys==24?"C4  —  B5":"C4  —  B4";
+                center(c,guide,fieldTop+(line-fieldTop)*.51f,23*dp,
+                    pressed>=0?GOLD:MINT);
+            }
             c.restore();
         }
 
