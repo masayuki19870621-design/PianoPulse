@@ -939,7 +939,7 @@ public final class MainActivity extends Activity {
             // Match typography to the physical playfield height, not just
             // Android's user-adjustable density, which can make 11-inch
             // landscape labels tiny at 1600x1000 and above.
-            dp=Math.min(2.6f,Math.max(.85f,h/540f));
+            dp=PlayfieldScale.dp(h);
             w=available;
             if(w<10 || h<10)return;
             x0=getPaddingLeft()+(available-w)/2; y0=getPaddingTop();
