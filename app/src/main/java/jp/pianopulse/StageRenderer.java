@@ -2,6 +2,7 @@ package jp.pianopulse;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -20,6 +21,13 @@ final class StageRenderer {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final ScenicBackdrop scenery;
     private final NoteSkin skin;
+    private Bitmap keyboardPlate;
+    private boolean plateAttempted;
+    private int plateW=-1,plateH=-1,plateKeys=-1,plateEffects=-1;
+    private float plateMargin=-1,plateDp=-1;
+    private boolean plateStacked;
+    private final int[] idleKeys=new int[24];
+    private final long[] idleFlashes=new long[24];
     private Chart observedChart;
     private int firstVisibleNote;
     private long lastChartTime=Long.MIN_VALUE;
@@ -280,7 +288,7 @@ final class StageRenderer {
             }
         }
     }
-    private void keyboard(Canvas c,float w,float margin,float line,float bottom,float dp,
+    private void keyboardBase(Canvas c,float w,float margin,float line,float bottom,float dp,
                           int[] active,long[] flashes,int effects,int keys,boolean stacked){
         float width=w-margin*2;
         rounded(c,margin-2*dp,line-2*dp,w-margin+2*dp,bottom+3*dp,
@@ -304,6 +312,70 @@ final class StageRenderer {
         if(effects>0)
             rounded(c,margin,line-7*dp,w-margin,line-4*dp,3*dp,0x225ee5ce);
     }
+    private void keyboard(Canvas c,float w,float margin,float line,float bottom,float dp,
+                          int[] active,long[] flashes,int effects,int keys,boolean stacked){
+        final int width=Math.max(1,(int)Math.ceil(w));
+        final float offset=line-9*dp;
+        final int height=Math.max(1,(int)Math.ceil(bottom-offset+9*dp));
+        if(!plateAttempted || width!=plateW || height!=plateH ||
+                plateKeys!=keys || plateStacked!=stacked ||
+                plateEffects!=effects || plateMargin!=margin || plateDp!=dp){
+            if(keyboardPlate!=null && !keyboardPlate.isRecycled())
+                keyboardPlate.recycle();
+            keyboardPlate=null;
+            plateAttempted=true;
+            plateW=width;plateH=height;plateKeys=keys;
+            plateStacked=stacked;plateEffects=effects;
+            plateMargin=margin;plateDp=dp;
+            // A reusable static piano avoids redrawing 24 textured keys and
+            // labels on every frame. Surface dimensions have a safety cap.
+            if((long)width*height<=2_500_000L){
+                try{
+                    Bitmap next=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+                    Canvas render=new Canvas(next);
+                    render.translate(0,-offset);
+                    keyboardBase(render,w,margin,line,bottom,dp,
+                        idleKeys,idleFlashes,effects,keys,stacked);
+                    keyboardPlate=next;
+                }catch(OutOfMemoryError oom){
+                    // Keep original drawing on memory-constrained hardware.
+                }
+            }
+        }
+        if(keyboardPlate!=null && !keyboardPlate.isRecycled()){
+            solid(0xffffffff);
+            c.drawBitmap(keyboardPlate,0,offset,p);
+        }else{
+            keyboardBase(c,w,margin,line,bottom,dp,
+                idleKeys,idleFlashes,effects,keys,stacked);
+        }
+        float full=w-2*margin;
+        float keyWidth=full/KeyboardViewport.visualWhiteCount(keys,stacked);
+        for(int key=0;key<keys;key++){
+            if(active[key]<=0)continue;
+            float rowTop=line,rowBottom=bottom;
+            if(stacked){
+                rowTop=key>=12?line:KeyboardViewport.lowerTop(line,bottom);
+                rowBottom=key>=12?
+                    KeyboardViewport.upperBottom(line,bottom):bottom;
+            }
+            float x=KeyboardViewport.centerX(key,margin,full,keys,stacked);
+            float rowHeight=rowBottom-rowTop;
+            if(PianoKeys.isBlack(key)){
+                if(!skin.key(c,x-keyWidth*.30f,rowTop+dp,x+keyWidth*.30f,
+                    rowTop+rowHeight*.60f,true,true))
+                    rounded(c,x-keyWidth*.28f,rowTop+dp,x+keyWidth*.28f,
+                        rowTop+rowHeight*.60f,2*dp,0xff706f91);
+            }else{
+                // Avoid covering black keys during simultaneous chords.
+                rounded(c,x-keyWidth*.48f,rowBottom-rowHeight*.22f,
+                    x+keyWidth*.48f,rowBottom-2*dp,3*dp,0x8b8ad4c3);
+                rounded(c,x-keyWidth*.42f,rowBottom-rowHeight*.17f,
+                    x+keyWidth*.42f,rowBottom-rowHeight*.15f,dp,0x66e8fcf2);
+            }
+        }
+    }
+
     private void impacts(Canvas c,float w,float margin,float line,float dp,
             long[] flashes,int[] active,int effects,int keys,boolean stacked,
             float bottom){
