@@ -12,6 +12,9 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import java.io.File;
 import java.io.InputStream;
+import java.io.IOException;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipEntry;
 
 /**
  * Layered landscape compositor.  All bitmaps are decoded once on startup
@@ -28,7 +31,11 @@ final class ScenicBackdrop {
     private final RectF dest=new RectF();
     private Bitmap artwork;
     private final Bitmap[] layers=new Bitmap[ASSETS.length];
-    private boolean parallax;
+    private static final String[] PACK_LAYERS={
+        ArtPackValidator.SCENE,ArtPackValidator.WATER,
+        ArtPackValidator.FOG,ArtPackValidator.FOREGROUND};
+    private final Bitmap[] customLayers=new Bitmap[PACK_LAYERS.length];
+    private boolean parallax,premiumPack;
     private LinearGradient veil;
     private int lastW=-1,lastH=-1;
 
@@ -58,11 +65,51 @@ final class ScenicBackdrop {
             return BitmapFactory.decodeFile(file.getAbsolutePath(),options);
         }catch(Exception ignored){return null;}
     }
+    private static Bitmap readPackBitmap(ZipFile zip,String entryName,boolean opaque)
+            throws IOException{
+        ZipEntry e=zip.getEntry(entryName);
+        if(e==null)return null;
+        BitmapFactory.Options bounds=new BitmapFactory.Options();
+        bounds.inJustDecodeBounds=true;
+        try(InputStream in=zip.getInputStream(e)){
+            BitmapFactory.decodeStream(in,null,bounds);
+        }
+        if(bounds.outWidth<640 || bounds.outHeight<400)throw new IOException("Art image resolution too low");
+        BitmapFactory.Options options=new BitmapFactory.Options();
+        options.inScaled=false;
+        options.inPreferredConfig=opaque?Bitmap.Config.RGB_565:Bitmap.Config.ARGB_8888;
+        options.inSampleSize=1;
+        while(Math.max(bounds.outWidth,bounds.outHeight)/options.inSampleSize>2048)
+            options.inSampleSize*=2;
+        try(InputStream in=zip.getInputStream(e)){
+            return BitmapFactory.decodeStream(in,null,options);
+        }
+    }
+    private static Bitmap[] readLayerPack(File file){
+        if(!file.isFile())return null;
+        Bitmap[] decoded=new Bitmap[PACK_LAYERS.length];
+        try{
+            ArtPackValidator.validate(file);
+            try(ZipFile zip=new ZipFile(file)){
+                for(int i=0;i<PACK_LAYERS.length;i++)
+                    decoded[i]=readPackBitmap(zip,PACK_LAYERS[i],i==0);
+            }
+            if(decoded[0]==null || decoded[2]==null || decoded[3]==null)
+                throw new IOException("Required layer could not be decoded");
+            return decoded;
+        }catch(Exception error){
+            for(Bitmap b:decoded)if(b!=null)b.recycle();
+            return null;
+        }
+    }
     void reload(Context context){
-        Bitmap newArt=readCustom(new File(context.getFilesDir(),CUSTOM_FILE));
+        Bitmap[] highArt=readLayerPack(
+            new File(context.getFilesDir(),ArtPackValidator.PACK_FILE));
+        Bitmap newArt=highArt==null?
+            readCustom(new File(context.getFilesDir(),CUSTOM_FILE)):null;
         Bitmap[] newLayers=new Bitmap[ASSETS.length];
         boolean layered=false;
-        if(newArt==null){
+        if(newArt==null && highArt==null){
             layered=true;
             for(int i=0;i<ASSETS.length;i++){
                 newLayers[i]=readAsset(context,ASSETS[i],i==0);
@@ -76,6 +123,13 @@ final class ScenicBackdrop {
         }
         Bitmap old=artwork;
         artwork=newArt;
+        for(int i=0;i<customLayers.length;i++){
+            Bitmap prev=customLayers[i];
+            customLayers[i]=highArt==null?null:highArt[i];
+            if(prev!=null && prev!=customLayers[i] && !prev.isRecycled())
+                prev.recycle();
+        }
+        premiumPack=highArt!=null;
         for(int i=0;i<layers.length;i++){
             Bitmap prev=layers[i];
             layers[i]=newLayers[i];
@@ -84,7 +138,8 @@ final class ScenicBackdrop {
         parallax=layered;
         if(old!=null && old!=artwork && !old.isRecycled())old.recycle();
     }
-    boolean available(){return (artwork!=null&&!artwork.isRecycled()) ||
+    boolean available(){return premiumPack ||
+        (artwork!=null&&!artwork.isRecycled()) ||
         (parallax&&layers[0]!=null&&!layers[0].isRecycled());}
 
     private void drawBitmap(Canvas canvas,Bitmap bitmap,float width,float height,
@@ -113,7 +168,14 @@ final class ScenicBackdrop {
         if(!available())return;
         float slow=(float)Math.sin(time*.000087);
         float fast=(float)Math.sin(time*.00012+1.4f);
-        if(parallax){
+        if(premiumPack){
+            drawBitmap(canvas,customLayers[0],width,height,-slow*1.0f,0,2f,255);
+            if(customLayers[1]!=null)
+                drawBitmap(canvas,customLayers[1],width,height,slow*2.2f,0,3f,75);
+            drawBitmap(canvas,customLayers[2],width,height,fast*8.5f,0,9f,
+                Math.round(45+22*(.5f+.5f*fast)));
+            drawBitmap(canvas,customLayers[3],width,height,slow*4f,0,5f,222);
+        }else if(parallax){
             drawBitmap(canvas,layers[0],width,height,-slow*1.3f,0,1.5f,255);
             drawBitmap(canvas,layers[1],width,height,-slow*2.8f,0,3.1f,255);
             drawBitmap(canvas,layers[2],width,height,slow*1.8f,0,2f,255);
