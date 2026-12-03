@@ -25,7 +25,7 @@ final class Chart {
         boolean started, reached;
         Note(int key, long at) { this(key,at,TAP,at,key); }
         Note(int key,long at,int type,long until,int targetKey) {
-            if(key<0 || key>=12 || targetKey<0 || targetKey>=12 || until<at)
+            if(key<0 || key>=24 || targetKey<0 || targetKey>=24 || until<at)
                 throw new IllegalArgumentException("invalid note key or duration");
             this.key=key;this.at=at;this.type=type;this.until=until;
             this.targetKey=targetKey;
@@ -47,11 +47,13 @@ final class Chart {
     final List<Note> notes = new ArrayList<>();
     final int beat;
     final long end;
+    final int keyCount;
     private int cursor;
     private final List<Note> activeGestures=new ArrayList<>();
     int perfect, great, good, missed, combo, bestCombo, latestVerdict;
 
     Chart(int song) {
+        keyCount=12;
         beat = 60000 / new int[]{96,112,132}[song];
         int[][] seq;
         if (song == 0) {
@@ -94,8 +96,12 @@ final class Chart {
         this(imported,durationMs,ImportedChartBuilder.NORMAL);
     }
     Chart(List<DetectedPitch> imported,long durationMs,int difficulty) {
+        this(imported,durationMs,difficulty,12);
+    }
+    Chart(List<DetectedPitch> imported,long durationMs,int difficulty,int keys) {
+        keyCount=PianoKeys.validate(keys);
         beat=500; // visual fallback; imported note times use actual milliseconds
-        notes.addAll(ImportedChartBuilder.build(imported,durationMs,difficulty));
+        notes.addAll(ImportedChartBuilder.build(imported,durationMs,difficulty,keyCount));
         notes.sort((a,b)->Long.compare(a.at,b.at));
         if(notes.isEmpty())throw new IllegalArgumentException("有効なノーツがありません。難易度を変えてお試しください。");
         long last=notes.get(notes.size()-1).at;
@@ -107,6 +113,7 @@ final class Chart {
     Chart(EditableChart edited){
         if(edited==null || edited.count()==0)
             throw new IllegalArgumentException("編集済み譜面にノーツがありません。");
+        keyCount=edited.keyCount();
         beat=500;
         long last=0;
         for(EditableChart.Event event:edited.snapshot()){
@@ -232,12 +239,10 @@ final class Chart {
     int score() { return (100000*perfect + 75000*great + 45000*good) / notes.size(); }
     String rank() { int s = score(); return s>=95000?"S":s>=85000?"A":s>=70000?"B":s>=50000?"C":"D"; }
 
-    static int keyAt(float x, float width, float yFraction) {
-        if (x<0 || x>=width || yFraction<0 || yFraction>=1) return -1;
-        float lane = x * 7 / width;
-        if (yFraction<.60f) {
-            for (int i=0; i<BLACK.length; i++) if (Math.abs(lane-BLACK_BOUNDARIES[i])<.29f) return BLACK[i];
-        }
-        return WHITE[(int)lane];
+    static int keyAt(float x,float width,float yFraction){
+        return PianoKeys.keyAt(x,width,yFraction,12);
+    }
+    static int keyAt(float x,float width,float yFraction,int keys){
+        return PianoKeys.keyAt(x,width,yFraction,keys);
     }
 }
