@@ -121,8 +121,10 @@ final class StageHud {
         final float rightEdge=layout.pauseRight;
         final float pauseSize=layout.pauseRight-layout.pauseLeft;
         final float pauseLeft=layout.pauseLeft;
-        pause.set(layout.pauseLeft,layout.pauseTop,layout.pauseRight,
-            layout.pauseBottom);
+        // Finger hit region is slightly larger than the visible gold
+        // medallion, without overlapping the score card or leaving screen.
+        pause.set(layout.pauseLeft-8*dp,layout.pauseTop-5*dp,
+            Math.min(w,layout.pauseRight+4*dp),layout.pauseBottom+7*dp);
         // Gradient scrim protects text legibility over the moon and waterfalls.
         float veilHeight=railY+5*dp;
         if(cachedVeil==null || Math.abs(veilHeight-cachedVeilHeight)>.5f){
