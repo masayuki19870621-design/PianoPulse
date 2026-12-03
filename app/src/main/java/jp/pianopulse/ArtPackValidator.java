@@ -24,7 +24,7 @@ final class ArtPackValidator {
     static final String[] REQUIRED={SCENE,FOG,FOREGROUND};
     static final int MAX_ARCHIVE_BYTES=14*1024*1024;
     static final int MAX_IMAGE_BYTES=7*1024*1024;
-    static final int MIN_EDGE=640,MAX_EDGE=4096;
+    static final int MIN_WIDTH=640,MIN_HEIGHT=360,MAX_EDGE=4096;
     private static final int[] PNG={137,80,78,71,13,10,26,10};
     private ArtPackValidator(){}
     static final class Info {
@@ -69,8 +69,8 @@ final class ArtPackValidator {
                         header[13]!='H' || header[14]!='D' || header[15]!='R')
                         throw new IOException("IHDR情報が不正です");
                     int w=read32(header,16),h=read32(header,20);
-                    if(w<MIN_EDGE || w>MAX_EDGE || h<MIN_EDGE || h>MAX_EDGE)
-                        throw new IOException("画像解像度は640～4096pxにしてください");
+                    if(w<MIN_WIDTH || w>MAX_EDGE || h<MIN_HEIGHT || h>MAX_EDGE)
+                        throw new IOException("画像解像度は幅640px・高さ360px以上にしてください");
                     // 8-bit RGB or RGBA PNG. Overlays MUST have an alpha channel.
                     int color=header[25]&255,depth=header[24]&255;
                     if(depth!=8 || (color!=2 && color!=6) ||
