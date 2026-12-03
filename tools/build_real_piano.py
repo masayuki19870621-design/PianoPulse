@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import array
 import hashlib
+import math
 import pathlib
 import re
 import shutil
@@ -78,7 +79,8 @@ def download_checked(path: str, checksum: str) -> bytes:
     raise AssertionError("Unreachable")
 
 
-def convert(ffmpeg: str, source: pathlib.Path, dest: pathlib.Path) -> None:
+def convert(ffmpeg: str, source: pathlib.Path, dest: pathlib.Path,
+            key: int, layer: str) -> None:
     subprocess.run(
         [
             ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
@@ -119,6 +121,71 @@ def convert(ffmpeg: str, source: pathlib.Path, dest: pathlib.Path) -> None:
     with wave.open(str(dest), "wb") as w:
         w.setparams(params)
         w.writeframes(leveled.tobytes())
+    balance_attack(ffmpeg, dest, key, layer)
+
+
+def balance_attack(ffmpeg: str, dest: pathlib.Path, key: int, layer: str) -> None:
+    """Equalize real perceived attacks, not just sample maxima.
+
+    SoundPool has a per-stream gain cap, so when one recorded key sounds much
+    quieter, turning up playback volume does not solve it. Adjust the rendered
+    WAV offline, with a look-ahead limiter to preserve a clean attack.
+    """
+    with wave.open(str(dest), "rb") as w:
+        frames = w.readframes(w.getnframes())
+    pcm = array.array("h")
+    pcm.frombytes(frames)
+    if sys.byteorder != "little":
+        pcm.byteswap()
+    # Stereo samples, first 40-350ms: avoid silence before attack and the
+    # variable decay after a piano note. This is closer to audibility than peak.
+    start, stop = int(RATE * .04) * 2, int(RATE * .35) * 2
+    attack = pcm[start:stop]
+    rms = math.sqrt(sum(v * v for v in attack) / max(1, len(attack))) / 32768.0
+    if rms < .003:
+        raise ValueError("Silent piano attack: " + str(dest))
+    target = .195 if layer == "strong" else .095
+    gain = max(.78, min(1.50, target / rms))
+    # The lowest C is often the least audible on small tablet speakers,
+    # even when its raw PCM peak is high. Emphasize its useful harmonics.
+    if key == 0:
+        gain = max(gain, 1.35 if layer == "strong" else 1.50)
+    effects = ["volume=%.4f" % gain]
+    if key == 0:
+        effects += ["equalizer=f=785:t=q:w=0.95:g=3.5",
+                    "equalizer=f=1570:t=q:w=1.0:g=2.0"]
+    elif key <= 2:
+        effects += ["equalizer=f=840:t=q:w=1.0:g=1.0"]
+    effects += ["alimiter=limit=0.94:level=0:latency=1"]
+    updated = dest.with_name(dest.stem + ".levelled.wav")
+    try:
+        subprocess.run([
+            ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(dest), "-af", ",".join(effects),
+            "-ar", str(RATE), "-ac", "2", "-c:a", "pcm_s16le",
+            str(updated)
+        ], check=True, timeout=45)
+        with wave.open(str(updated), "rb") as w:
+            if w.getframerate() != RATE or w.getnchannels() != 2:
+                raise ValueError("Invalid normalized format: " + str(dest))
+            new_frames = w.readframes(w.getnframes())
+            duration = w.getnframes() / RATE
+        if not 2.02 <= duration <= DURATION + .02:
+            raise ValueError("Invalid normalized duration: " + str(dest))
+        samples = array.array("h")
+        samples.frombytes(new_frames)
+        if sys.byteorder != "little":
+            samples.byteswap()
+        max_peak = max(map(abs, samples), default=0)
+        if max_peak > 31100 or max_peak < 800:
+            raise ValueError("Clipping/very quiet output: " + str(dest) +
+                             " peak=" + str(max_peak))
+        updated.replace(dest)
+        print("Audio balance %02d/%s: attack RMS %.3f; gain x%.2f" %
+              (key, layer, rms, gain), flush=True)
+    finally:
+        if updated.exists():
+            updated.unlink()
 
 
 def main() -> None:
@@ -143,7 +210,7 @@ def main() -> None:
         for index, (key, layer, path) in enumerate(expected_paths(), 1):
             original.write_bytes(download_checked(path, sums[path]))
             target = out / ("piano_%02d_%s.wav" % (key, layer))
-            convert(ffmpeg, original, target)
+            convert(ffmpeg, original, target, key, layer)
             print("Recorded piano %d/48: %s (%d bytes)" %
                   (index, target.name, target.stat().st_size), flush=True)
     print("PASS: 48 pitch-accurate recorded stereo piano samples")

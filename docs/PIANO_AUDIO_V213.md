@@ -64,3 +64,19 @@ recordings are 2.1 seconds instead of 2.7 to limit decoded RAM.
 
 Android hardware audio output, media-volume state, and end-user device
 compatibility still require real-device validation.
+
+## v2.16 loudness and C4 regression safeguards
+
+The per-note PCM peak limiter alone did not yield consistent audible levels
+for the 24 different piano recordings. After the original peak safety pass,
+the new deterministic offline render measures the 40–350ms attack RMS and
+scales each piano/velocity sample within a bounded 0.78–1.50 range. The
+lowest C4 is given an extra boost and 785/1570Hz harmonic presence for small
+tablet loudspeakers. All processed samples are constrained to a peak of
+about -0.54dBFS by the ffmpeg lookahead limiter. The recorded character and
+note pitches remain intact. Playback still uses unchanged SoundPool paths.
+
+The SampleLoadTracker makes asynchronous SoundPool decoder completion race-free
+even when the first (C4 strong) callback happens before load() assigns its ID.
+On-device comparison should check C4/C#4/E4 in both quiet and strong taps,
+plus an entire two-octave chromatic run and simultaneous chords.

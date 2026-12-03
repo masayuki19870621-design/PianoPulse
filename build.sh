@@ -48,7 +48,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/GeneratedAssetTest.java
 java -Djava.awt.headless=true -cp "$OUT/tools" GeneratedAssetTest "$ASSET_OUT"
 "$TOOLS/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$TOOLS/aapt2" link -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml \
-  --version-code 26 --version-name 2.15.0 -A "$ASSET_OUT" -0 wav \
+  --version-code 27 --version-name 2.16.0 -A "$ASSET_OUT" -0 wav \
   -o "$OUT/unsigned.apk" "$OUT/res.zip"
 # Verify APK contains all four independent bundled artwork PNGs.
 python3 - "$OUT/unsigned.apk" <<'PY'
@@ -92,11 +92,11 @@ if [[ ! -f "$KEY" ]]; then
 fi
 "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias "${PIANOPULSE_KEY_ALIAS:-pianopulse}" \
   --ks-pass "pass:${PIANOPULSE_STOREPASS:-android}" --key-pass "pass:${PIANOPULSE_KEYPASS:-android}" \
-  --out "$OUT/PianoPulse-v2.15.0.apk" "$OUT/aligned.apk"
-"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.15.0.apk"
+  --out "$OUT/PianoPulse-v2.16.0.apk" "$OUT/aligned.apk"
+"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.16.0.apk"
 
 # Record the SIGNING FINGERPRINT in artifact output (never a private key).
-"$TOOLS/apksigner" verify --print-certs "$OUT/PianoPulse-v2.15.0.apk" > "$OUT/signing-cert-details.txt"
+"$TOOLS/apksigner" verify --print-certs "$OUT/PianoPulse-v2.16.0.apk" > "$OUT/signing-cert-details.txt"
 if [[ -n "${PIANOPULSE_KEYSTORE:-}" ]]; then
   printf 'Mode: persistent signing keystore supplied through CI or local environment\n' > "$OUT/signing-info.txt"
 else
