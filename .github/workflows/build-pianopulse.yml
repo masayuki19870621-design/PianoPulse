@@ -101,7 +101,8 @@ jobs:
             adb shell input tap 1150 175
             sleep 4
             adb exec-out screencap -p > preview-screenshots/02-play.png
-            adb shell input tap 1530 34
+            # Tap within the actual diamond hitbox on a 1536-pixel-wide emulator.
+            adb shell input tap 1505 53
             sleep 2
             adb exec-out screencap -p > preview-screenshots/03-paused.png
             adb shell dumpsys activity activities > preview-screenshots/activity-state.txt
