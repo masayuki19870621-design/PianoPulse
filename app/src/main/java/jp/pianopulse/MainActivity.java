@@ -1000,11 +1000,11 @@ public final class MainActivity extends Activity {
                     String status="FPS "+frameTiming.fps()+" / 遅延 "+
                         frameTiming.slowPercent()+"%"+
                         (lowDetail()?" 軽量":"");
-                    float available=Math.max(35*dp,
+                    float diagnosticWidth=Math.max(35*dp,
                         g.statLeft-g.titleRight-17*dp);
                     p.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));
                     p.setTextSize(10*dp);
-                    float fit=Math.min(10*dp,10*dp*available/
+                    float fit=Math.min(10*dp,10*dp*diagnosticWidth/
                         Math.max(1f,p.measureText(status)));
                     right(c,status,g.statLeft-8*dp,topSafeLabel(dp),
                         Math.max(7*dp,fit),SUB);
