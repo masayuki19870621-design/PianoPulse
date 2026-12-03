@@ -79,6 +79,14 @@ public final class GestureTest {
             "arriving at destination exactly at end succeeds");
         yes(slideAtBoundary.activeCount()==0,
             "boundary-completed slide releases active pointer");
+        Chart lateArrival=new Chart(2);
+        Chart.Note lateNote=find(lateArrival,Chart.Note.SLIDE);
+        yes(lateArrival.press(46,lateNote.key,lateNote.at)==5,
+            "late-arrival slide starts");
+        lateArrival.move(46,lateNote.targetKey,lateNote.until+1);
+        yes(lateNote.verdict==4,
+            "arriving after end must not count as an on-time slide");
+
         Chart slideTooLate=new Chart(2);
         Chart.Note expired=find(slideTooLate,Chart.Note.SLIDE);
         yes(slideTooLate.press(45,expired.key,expired.at)==5,
