@@ -1,0 +1,169 @@
+package jp.pianopulse;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import java.io.InputStream;
+import java.util.Locale;
+
+/**
+ * Visual-only 16:10 play-screen hierarchy.
+ * Real score, combo, progress and BPM: no fake stats from concept art.
+ * Song chart, key centers and touch timing remain owned by Chart/MainActivity.
+ */
+final class StageHud {
+    static final int IVORY=0xfff3f0e7,GOLD=0xffe6ce9f,SUB=0xffacbdce;
+    private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+    private final RectF rectangle=new RectF();
+    private final Typeface display=Typeface.create("serif",Typeface.NORMAL);
+    private final Typeface secondary=Typeface.create("sans-serif-light",Typeface.NORMAL);
+    private final Bitmap corner,divider,pauseArt;
+    StageHud(Context context){
+        corner=load(context,"hud_corner.png");
+        divider=load(context,"hud_divider.png");
+        pauseArt=load(context,"hud_pause.png");
+    }
+    private static Bitmap load(Context context,String name){
+        try(InputStream in=context.getAssets().open(name)){
+            BitmapFactory.Options options=new BitmapFactory.Options();
+            options.inPreferredConfig=Bitmap.Config.ARGB_8888;
+            options.inScaled=false;
+            return BitmapFactory.decodeStream(in,null,options);
+        }catch(Exception ignored){return null;}
+    }
+    private void fill(Canvas c,float l,float t,float r,float b,float radius,int color){
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(color);
+        rectangle.set(l,t,r,b);
+        c.drawRoundRect(rectangle,radius,radius,paint);
+    }
+    private void line(Canvas c,float x1,float y1,float x2,float y2,int color,float width){
+        paint.setShader(null);
+        paint.setColor(color);
+        paint.setStrokeWidth(width);
+        paint.setStyle(Paint.Style.STROKE);
+        c.drawLine(x1,y1,x2,y2,paint);
+        paint.setStyle(Paint.Style.FILL);
+    }
+    private void text(Canvas c,String value,float x,float baseline,
+                      float size,int color,Paint.Align align,boolean serif){
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(color);
+        paint.setTextAlign(align);
+        paint.setTypeface(serif?display:secondary);
+        paint.setTextSize(size);
+        c.drawText(value,x,baseline,paint);
+    }
+    private void image(Canvas c,Bitmap bitmap,float l,float t,float r,float b,int alpha){
+        if(bitmap==null || bitmap.isRecycled())return;
+        rectangle.set(l,t,r,b);
+        paint.setShader(null);
+        paint.setColor(0xffffffff);
+        paint.setAlpha(alpha);
+        c.drawBitmap(bitmap,null,rectangle,paint);
+        paint.setAlpha(255);
+    }
+    /** Keep right-aligned score numbers on a stable 6-character grid. */
+    static String displayScore(int score){
+        return String.format(Locale.US,"%06d",Math.max(0,score));
+    }
+    static String displayTime(long elapsedMs){
+        long ms=Math.max(0,elapsedMs);
+        return String.format(Locale.US,"%d:%02d",ms/60000,(ms/1000)%60);
+    }
+    static float progress(long now,long lead,long end){
+        if(end<=lead)return 0;
+        return Math.max(0,Math.min(1,(now-lead)/(float)(end-lead)));
+    }
+    private static String shortName(String title){
+        if(title==null || title.isEmpty())return "PIANO PULSE";
+        return title.length()>27?title.substring(0,25)+"…":title;
+    }
+    void draw(Canvas c,float w,float h,float dp,float margin,float fieldTop,
+              long playbackMs,Chart chart,String title,String level,
+              RectF pause,boolean practice){
+        final float left=margin+4*dp;
+        final float top=7*dp;
+        final float railY=Math.max(63*dp,fieldTop-14*dp);
+        final float panelBottom=Math.min(railY-8*dp,61*dp);
+        final float panelRight=Math.min(w*.44f,left+415*dp);
+        final float rightEdge=w-margin-2*dp;
+        final float pauseSize=Math.min(44*dp,Math.max(34*dp,fieldTop*.37f));
+        final float pauseLeft=rightEdge-pauseSize;
+        pause.set(pauseLeft,top+2*dp,rightEdge,top+2*dp+pauseSize);
+        // Gradient scrim protects text legibility over the moon and waterfalls.
+        paint.setShader(new LinearGradient(0,0,0,railY+5*dp,
+            0xc908172a,0x0008172a,Shader.TileMode.CLAMP));
+        paint.setColor(0xffffffff);
+        c.drawRect(0,0,w,railY+5*dp,paint);
+        paint.setShader(null);
+        fill(c,left,top,panelRight,panelBottom,8*dp,0x90132137);
+        line(c,left+11*dp,panelBottom-1*dp,panelRight-13*dp,
+            panelBottom-1*dp,0x7cbca980,.75f*dp);
+        image(c,corner,left+3*dp,top+2*dp,left+69*dp,top+38*dp,209);
+        float tx=left+43*dp;
+        text(c,"PIANO PULSE  /  MOONLAKE",tx,top+14*dp,9*dp,GOLD,
+            Paint.Align.LEFT,false);
+        text(c,shortName(practice?"Free Play":title),
+            tx,top+35*dp,19*dp,IVORY,Paint.Align.LEFT,true);
+        String subtitle=practice?"24 KEYS / PIANO PRACTICE":
+            (level==null?"":level);
+        text(c,subtitle,tx,top+49*dp,10*dp,SUB,Paint.Align.LEFT,false);
+        float statRight=pauseLeft-13*dp;
+        float statLeft=Math.max(w*.60f,statRight-230*dp);
+        fill(c,statLeft,top,statRight,top+56*dp,7*dp,0x9a111e30);
+        line(c,statLeft+8*dp,top+55*dp,statRight-8*dp,top+55*dp,
+            0x96b69d70,.8f*dp);
+        if(practice){
+            text(c,"FREE PIANO",statRight-12*dp,top+24*dp,19*dp,IVORY,
+                Paint.Align.RIGHT,true);
+            text(c,"TOUCH  /  EXPLORE",statRight-12*dp,top+42*dp,10*dp,SUB,
+                Paint.Align.RIGHT,false);
+        }else{
+            text(c,displayScore(chart==null?0:chart.score()),statRight-11*dp,
+                top+29*dp,26*dp,IVORY,Paint.Align.RIGHT,true);
+            text(c,(chart==null?0:chart.combo)+"  COMBO",statRight-11*dp,
+                top+47*dp,11*dp,GOLD,Paint.Align.RIGHT,false);
+        }
+        if(pauseArt!=null){
+            image(c,pauseArt,pauseLeft,top+2*dp,rightEdge,
+                top+2*dp+pauseSize,255);
+        }else{
+            fill(c,pauseLeft,top+2*dp,rightEdge,top+2*dp+pauseSize,
+                8*dp,0xbd1b2a3b);
+        }
+        float mid=(pauseLeft+rightEdge)*.5f;
+        float centerY=top+2*dp+pauseSize*.5f;
+        float ySize=5.4f*dp;
+        line(c,mid-3.0f*dp,centerY-ySize,mid-3.0f*dp,
+            centerY+ySize,GOLD,2.2f*dp);
+        line(c,mid+3.0f*dp,centerY-ySize,mid+3.0f*dp,
+            centerY+ySize,GOLD,2.2f*dp);
+        final float railStart=w*.265f, railEnd=w*.735f;
+        final float pct=practice?0:progress(playbackMs,Chart.LEAD,
+            chart==null?Chart.LEAD+1:chart.end);
+        image(c,divider,railStart,railY-9*dp,railEnd,railY+10*dp,192);
+        line(c,railStart+14*dp,railY,railEnd-14*dp,railY,
+            0x77a4b9c6,1.0f*dp);
+        if(!practice){
+            float barWidth=railEnd-railStart-28*dp;
+            line(c,railStart+14*dp,railY,
+                railStart+14*dp+barWidth*pct,railY,
+                GOLD,1.8f*dp);
+            text(c,displayTime(Math.max(0,playbackMs-Chart.LEAD))+" / "+
+                displayTime(Math.max(0,chart.end-Chart.LEAD)),
+                railEnd+11*dp,railY+3*dp,10*dp,SUB,Paint.Align.LEFT,false);
+        }else{
+            text(c,"24 KEYS  /  C4—B5",railEnd+11*dp,
+                railY+3*dp,10*dp,SUB,Paint.Align.LEFT,false);
+        }
+    }
+}
