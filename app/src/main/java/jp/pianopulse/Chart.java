@@ -208,9 +208,13 @@ final class Chart {
         // Apply the arrived key BEFORE expiration: otherwise advance() would
         // fail a valid SLIDE because it still saw the previous key.
         for(Note n:activeGestures)if(n.pointer==pointer && n.verdict==0){
-            n.currentKey=key;
-            if(n.type==Note.SLIDE && key==n.targetKey && now>=n.at)
-                n.reached=true;
+            // Apply the final target on time, including an event at n.until.
+            // A MOVE delivered after the deadline must not retroactively hit.
+            if(now<=n.until){
+                n.currentKey=key;
+                if(n.type==Note.SLIDE && key==n.targetKey && now>=n.at)
+                    n.reached=true;
+            }
         }
         advance(now);
     }
