@@ -1,5 +1,6 @@
 package jp.pianopulse;
 
+import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -17,6 +18,8 @@ import android.os.SystemClock;
  */
 final class StageRenderer {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final ScenicBackdrop scenery;
+    StageRenderer(Context context){scenery=new ScenicBackdrop(context);}
     private final RectF rect=new RectF();
     private final Path path=new Path();
     private final Typeface labels=Typeface.create("sans-serif-medium",Typeface.NORMAL);
@@ -52,6 +55,7 @@ final class StageRenderer {
     }
     /** Safe for menu, settings and results too. Dimming darkens only the scenery. */
     void backdrop(Canvas c,float w,float h,long time,int dimPercent){
+        if(scenery.available()){scenery.draw(c,w,h,time,dimPercent);return;}
         gradients(w,h);
         p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShader(sky);
         c.drawRect(0,0,w,h,p);
@@ -99,7 +103,7 @@ final class StageRenderer {
         float left=(w-farWidth)*.5f,right=w-left;
         path.reset();path.moveTo(left,top);path.lineTo(right,top);
         path.lineTo(w-margin,line);path.lineTo(margin,line);path.close();
-        solid(0x99111d30);c.drawPath(path,p);
+        solid(0x6b091826);c.drawPath(path,p);
         int white=KeyboardViewport.visualWhiteCount(keys,stacked);
         for(int i=0;i<=white;i++){
             float t=i/(float)white;
@@ -208,9 +212,12 @@ final class StageRenderer {
             float x=margin+(prefix+i)*kw;
             boolean hit=active[key]>0 || flashes[key]>SystemClock.uptimeMillis();
             rounded(c,x+.5f*dp,top+2*dp,x+kw-.5f*dp,bottom-dp,3*dp,
-                hit?0xffa2f4e2:LIGHT);
-            rounded(c,x+dp,bottom-6*dp,x+kw-dp,bottom-dp,2*dp,
-                hit?0xff50b8ac:0xffc7c6c2);
+                hit?0xffb5f7e8:0xffe7e5df);
+            // Thin porcelain highlight and slate bevel, without per-key gradients.
+            rounded(c,x+1.5f*dp,top+3*dp,x+kw-1.5f*dp,top+7*dp,2*dp,
+                hit?0xffe4fff4:0xaaffffff);
+            rounded(c,x+1.8f*dp,bottom-9*dp,x+kw-1.8f*dp,bottom-1.5f*dp,
+                2*dp,hit?0xff77c8b8:0xffa6abb3);
             solid(hit?0xff183d46:0xff465263);
             p.setTypeface(labels);
             p.setTextSize(Math.max(8*dp,Math.min(12*dp,kw*.34f)));
@@ -221,10 +228,12 @@ final class StageRenderer {
             int key=octave*12+Chart.BLACK[i];
             float x=margin+(prefix+Chart.BLACK_BOUNDARIES[i])*kw;
             boolean hit=active[key]>0 || flashes[key]>SystemClock.uptimeMillis();
-            rounded(c,x-kw*.29f,top+dp,x+kw*.29f,top+kh*.60f,2.5f*dp,
-                hit?0xffc2b4ed:DARK);
-            rounded(c,x-kw*.23f,top+3*dp,x+kw*.23f,top+kh*.40f,2*dp,
-                hit?0xffe0d6ff:0xff243854);
+            rounded(c,x-kw*.30f,top+dp,x+kw*.30f,top+kh*.60f,2.5f*dp,
+                hit?0xffb8a6e0:0xff101c2d);
+            rounded(c,x-kw*.245f,top+2*dp,x+kw*.245f,top+kh*.43f,2*dp,
+                hit?0xffe0d6ff:0xff26364b);
+            rounded(c,x-kw*.23f,top+3*dp,x+kw*.23f,top+5*dp,dp,
+                hit?0xffe9e0fc:0x887b8d99);
             rounded(c,x-kw*.24f,top+kh*.51f,x+kw*.24f,top+kh*.59f,dp,
                 hit?0xffaa9bed:0xff0c1525);
         }
@@ -248,7 +257,8 @@ final class StageRenderer {
                 drawKeyboardRow(c,margin,width,line,bottom,dp,octave,
                     white,octave*7,active,flashes);
         }
-        rounded(c,margin,line-3*dp,w-margin,line+2*dp,2*dp,MINT);
+        rounded(c,margin,line-4*dp,w-margin,line+1*dp,2*dp,0x339ee8d6);
+        rounded(c,margin,line-1*dp,w-margin,line+1*dp,dp,0xffb0e9d7);
         if(effects>0)
             rounded(c,margin,line-7*dp,w-margin,line-4*dp,3*dp,0x225ee5ce);
     }
