@@ -563,7 +563,9 @@ public final class MainActivity extends Activity {
         final RectF layoutMinus=new RectF(),layoutPlus=new RectF();
         final RectF customBackgroundButton=new RectF(),
             layerPackButton=new RectF(),resetBackgroundButton=new RectF();
-        final RectF speedMinus=new RectF(), speedPlus=new RectF(),
+        final RectF speedMinus=new RectF(),speedPlus=new RectF(),
+            noteMinus=new RectF(),notePlus=new RectF(),
+            pianoHeightMinus=new RectF(),pianoHeightPlus=new RectF(),
             effectMinus=new RectF(),effectPlus=new RectF(),
             dimMinus=new RectF(),dimPlus=new RectF();
         final SparseIntArray held = new SparseIntArray();
@@ -581,7 +583,7 @@ public final class MainActivity extends Activity {
         long screenRevealAt;
         int song, offset, nextBeat;
         int importedDifficulty=ImportedChartBuilder.NORMAL;
-        int visualSpeed, effects, backgroundDim;
+        int visualSpeed, effects, backgroundDim,noteSize,pianoHeight;
         int keyboardKeys;
         boolean stackedKeyboard,videoEnabled,showFps,autoQuality;
         long start, frozen, feedbackAt;
@@ -607,6 +609,8 @@ public final class MainActivity extends Activity {
             }
             offset=StageSettings.offset(prefs.getInt("offset",0));
             visualSpeed=StageSettings.speed(prefs.getInt("visualSpeed",100));
+            noteSize=StageSettings.noteSize(prefs.getInt("noteSize",100));
+            pianoHeight=StageSettings.keyboardHeight(prefs.getInt("pianoHeight",100));
             effects=StageSettings.effect(prefs.getInt("effects",2));
             backgroundDim=StageSettings.dim(prefs.getInt("backgroundDim",40));
             videoEnabled=prefs.getBoolean("videoBackground",true);
@@ -985,11 +989,11 @@ public final class MainActivity extends Activity {
             fieldTop=Math.min(90*dp,h*.21f);
             int keyCount=mode==2?keyboardKeys:chart==null?12:chart.keyCount;
             boolean twoRows=KeyboardViewport.stacked(keyCount,stackedKeyboard);
-            line=h*(twoRows?.60f:.71f);
+            line=TabletLayout.judgmentLine(h,twoRows,pianoHeight);
             keysBottom=h-11*dp;
             stage.draw(c,w,h,margin,fieldTop,line,keysBottom,dp,t,chart,active,flash,
                 visualSpeed,effects,backgroundDim,mode==2,usingVideoFrame(),
-                keyCount,twoRows,lowDetail());
+                keyCount,twoRows,lowDetail(),noteSize);
             left(c,mode==2?"フリー演奏":songTitle(),margin+3*dp,24*dp,15*dp,INK);
             if(mode!=2 && song==3)
                 left(c,ImportedChartBuilder.NAMES[importedDifficulty],
