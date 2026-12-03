@@ -869,7 +869,7 @@ public final class MainActivity extends Activity {
         }
         void begin(int s) {
             closeSoundtrack();
-            clear();resetPerformance(); song=s; chart=new Chart(s); nextBeat=-(int)(Chart.LEAD/chart.beat); feedbackAt=-10000; feedback=0;
+            clear();resetPerformance(); song=s; chart=new Chart(s,keyboardKeys); nextBeat=-(int)(Chart.LEAD/chart.beat); feedbackAt=-10000; feedback=0;
             mode=1; start=SystemClock.uptimeMillis(); invalidate();
         }
         void finish() {
