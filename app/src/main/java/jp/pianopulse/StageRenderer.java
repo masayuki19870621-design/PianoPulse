@@ -214,21 +214,24 @@ final class StageRenderer {
                         c.drawCircle(targetX,far,Math.max(3*dp,half*.37f),p);
                     }
                 }
-                if(y>top-12*dp && y<line+18*dp){
-                    solid(n.type==Chart.Note.HOLD?MINT:LAVENDER);
+                // Type is primarily communicated by the green/violet ribbon.
+                // Reveal a small label only near the judgement line; repeating
+                // text all down the track made dense charts visually cluttered.
+                if(!n.started && y>line-height*.24f && y<line+12*dp){
+                    solid(n.type==Chart.Note.HOLD?0xbb9fe8d6:0xbbcfc1ef);
                     p.setTextAlign(Paint.Align.CENTER);
                     p.setTypeface(labels);
-                    p.setTextSize(Math.max(8*dp,kw*.19f));
+                    p.setTextSize(Math.max(8*dp,kw*.15f));
                     c.drawText(n.type==Chart.Note.HOLD?"HOLD":"SLIDE",x,
                         Math.max(top+8*dp,Math.min(line-4*dp,y-10*dp)),p);
                 }
             }
             if(y<top-thick || y>line+thick)continue;
-            if(effects>0){
+            if(effects>1 && y>top+height*.45f){
                 float spread=(2+effects*2)*dp*scale;
                 rounded(c,x-half-spread,y-thick-spread,
                     x+half+spread,y+spread,thick*.68f,
-                    isBlack?0x337f7ade:0x3362d9d2);
+                    isBlack?0x207f7ade:0x2062d9d2);
             }
             boolean upper=stacked && n.key>=12;
             int base=n.type==Chart.Note.HOLD?MINT:
@@ -376,9 +379,9 @@ final class StageRenderer {
             }else{
                 // Avoid covering black keys during simultaneous chords.
                 rounded(c,x-keyWidth*.48f,rowBottom-rowHeight*.22f,
-                    x+keyWidth*.48f,rowBottom-2*dp,3*dp,0x8b8ad4c3);
+                    x+keyWidth*.48f,rowBottom-2*dp,3*dp,0x798aaca2);
                 rounded(c,x-keyWidth*.42f,rowBottom-rowHeight*.17f,
-                    x+keyWidth*.42f,rowBottom-rowHeight*.15f,dp,0x66e8fcf2);
+                    x+keyWidth*.42f,rowBottom-rowHeight*.15f,dp,0x60e8f8ec);
             }
         }
     }
