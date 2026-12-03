@@ -514,7 +514,8 @@ public final class MainActivity extends Activity {
         }
         String songTitle(){return song==3?importedTitle:Chart.TITLES[song];}
         String bestKey(){return song==3?"best-import-v2-"+importedHash+"-"+
-            importedDifficulty+"-"+keyboardKeys+"-"+getEdits(importedDifficulty).encode().hashCode():"best"+song;}
+            importedDifficulty+"-"+(keyboardKeys==24?"24-":"")+
+            getEdits(importedDifficulty).encode().hashCode():"best"+song;}
         void beginImported() {
             if(importedPitches==null || importedPitches.isEmpty())return;
             if(!prepareSoundtrack()){menu();return;}
