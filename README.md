@@ -2,6 +2,18 @@
 
 ピアノの鍵盤を使った独立Androidリズムゲーム。
 
+## v2.2.0：高品質なレイヤー画像の読み込みと11インチ描画改善（Phase F3）
+
+- **「演奏設定」→「レイヤーZIP」**から高品質の背景・霧・前景（任意で水面）をまとめて取り込み、独立レイヤーとしてゆっくり動かす
+- 対応ZIPは `scene.png`、`fog.png`、`foreground.png`（任意 `water.png`）のみ。透過PNG・解像度・サイズ・CRCを検証してから保存
+- ZIPから読み込んだ画像は2048px程度にサンプリングし、演奏中に再読み込みしない
+- `StageRenderer` が長い曲の表示範囲外ノーツを除外し、毎フレーム全譜面を走査する処理を減らす
+- **「演奏設定」→「FPS表示」**でFPSと22ms超フレームの割合を確認可能
+- コンセプトアートに近い高画質パックは別途ZIPで配布。端末でZIPを解凍する必要はない
+- 12鍵/24鍵、TAP/HOLD/SLIDE、動画背景・音源解析・波形編集などの既存機能を維持
+- **実機のFPS/メモリ/音ズレは未検証**。ビルド成功だけでは実機性能は保証できない
+- [Phase F3 詳細レポート](docs/PHASE_F3_PREMIUM_ART_PERFORMANCE.md)
+
 ## v2.1.0：背景5レイヤー化・ノーツ＆鍵盤専用素材（Phase F2）
 
 - 月湖のシーンを「空／遺跡／水面／霧／花の前景」の5層に分割し、ゆっくり異なる速度で動かす
@@ -132,7 +144,7 @@ bash test.sh
 ANDROID_HOME=/path/to/android-sdk bash build.sh
 ```
 
-出力: `build/PianoPulse-v2.1.0.apk`（Android 6.0以上）。
+出力: `build/PianoPulse-v2.2.0.apk`（Android 6.0以上）。
 GitHub Actionsの「Build PianoPulse APK」でもテストとAPKビルドが行われ、APKがartifactとして添付されます。
 
 注意: APKはテスト用署名です。署名鍵を毎回生成すると既存版に上書きインストールできないため、その場合は旧版のデータをバックアップ後にアンインストールしてからインストールしてください。正式な固定署名鍵はGitHub Secrets等の安全な方法で別途管理が必要です。
