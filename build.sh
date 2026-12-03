@@ -6,37 +6,67 @@ SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 TOOLS="$SDK/build-tools/35.0.0"
 PLATFORM="$SDK/platforms/android-35/android.jar"
 OUT="$PWD/build"
+ASSET_OUT="$OUT/assets"
 mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/tools"
-mkdir -p app/src/main/assets
-python3 tests/generate-tones.py
+# Stage assets outside the source tree. A fallback APK must never inherit
+# premium files copied by a previous local build.
+rm -rf "$ASSET_OUT"
+mkdir -p "$ASSET_OUT"
+python3 tests/generate-tones.py "$ASSET_OUT"
 # Build the independent scenery bitmap once, not every animation frame.
 javac --release 8 -encoding UTF-8 -d "$OUT/tools" \
   tools/GenerateScenery.java tools/GenerateNoteTextures.java tools/GenerateHudAccents.java
 java -Djava.awt.headless=true -cp "$OUT/tools" GenerateScenery \
-  app/src/main/assets/moonlake_v2.png
+  "$ASSET_OUT/moonlake_v2.png"
 java -Djava.awt.headless=true -cp "$OUT/tools" GenerateNoteTextures \
-  app/src/main/assets
+  "$ASSET_OUT"
 java -Djava.awt.headless=true -cp "$OUT/tools" GenerateHudAccents \
-  app/src/main/assets
+  "$ASSET_OUT"
 # Optional licensed premium artwork, copied only for this build.
 # Generated fallback scenery is always present for clean CI builds.
+PREMIUM_ENABLED=0
 if [[ -d premium-art ]]; then
-  mkdir -p app/src/main/assets/premium
+  PREMIUM_ENABLED=1
+  mkdir -p "$ASSET_OUT/premium"
   for name in scene.png water.png fog.png foreground.png; do
     [[ -f "premium-art/$name" ]] || {
       echo "Premium artwork missing $name" >&2; exit 2;
     }
-    cp "premium-art/$name" "app/src/main/assets/premium/$name"
+    cp "premium-art/$name" "$ASSET_OUT/premium/$name"
   done
   javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/ValidateBundledArt.java
-  java -Djava.awt.headless=true -cp "$OUT/tools" ValidateBundledArt app/src/main/assets/premium
+  java -Djava.awt.headless=true -cp "$OUT/tools" ValidateBundledArt "$ASSET_OUT/premium"
 fi
 javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/GeneratedAssetTest.java
-java -Djava.awt.headless=true -cp "$OUT/tools" GeneratedAssetTest app/src/main/assets
+java -Djava.awt.headless=true -cp "$OUT/tools" GeneratedAssetTest "$ASSET_OUT"
 "$TOOLS/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$TOOLS/aapt2" link -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml \
-  --version-code 22 --version-name 2.11.0 -A app/src/main/assets -0 wav \
+  --version-code 22 --version-name 2.11.0 -A "$ASSET_OUT" -0 wav \
   -o "$OUT/unsigned.apk" "$OUT/res.zip"
+# Verify the APK, not only the staging directory: optional premium
+# artwork must be all present or all absent on a clean or repeated build.
+python3 - "$OUT/unsigned.apk" "$PREMIUM_ENABLED" <<'PY'
+import sys
+from zipfile import ZipFile
+
+apk_path, premium_enabled = sys.argv[1], sys.argv[2] == "1"
+expected = {"assets/premium/" + name for name in
+            ("scene.png", "water.png", "fog.png", "foreground.png")}
+with ZipFile(apk_path) as apk:
+    names = set(apk.namelist())
+    packaged = {name for name in names if name.startswith("assets/premium/")
+                and not name.endswith("/")}
+    if premium_enabled and packaged != expected:
+        raise SystemExit("Premium layers missing or unexpected: " + str(sorted(packaged)))
+    if not premium_enabled and packaged:
+        raise SystemExit("Stale premium art leaked into fallback APK: "
+                         + str(sorted(packaged)))
+    for required in ("assets/moonlake_v2.png", "assets/note_tap.png",
+                     "assets/key_white.png", "assets/note0.wav"):
+        if required not in names:
+            raise SystemExit("Generated asset missing: " + required)
+print("PASS: APK contains the expected fresh generated assets")
+PY
 javac --release 8 -encoding UTF-8 -cp "$PLATFORM" -d "$OUT/classes" app/src/main/java/jp/pianopulse/*.java
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
 "$TOOLS/d8" --lib "$PLATFORM" --min-api 23 --output "$OUT/dex" "$OUT/classes.jar"
