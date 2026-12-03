@@ -22,45 +22,45 @@ java -Djava.awt.headless=true -cp "$OUT/tools" GenerateNoteTextures \
   "$ASSET_OUT"
 java -Djava.awt.headless=true -cp "$OUT/tools" GenerateHudAccents \
   "$ASSET_OUT"
-# Optional licensed premium artwork, copied only for this build.
-# Generated fallback scenery is always present for clean CI builds.
-PREMIUM_ENABLED=0
+# Standard self-contained four-layer Moonlake pack for every APK build.
+# User-supplied licensed assets override the reproducible generated originals.
+mkdir -p "$ASSET_OUT/premium"
 if [[ -d premium-art ]]; then
-  PREMIUM_ENABLED=1
-  mkdir -p "$ASSET_OUT/premium"
   for name in scene.png water.png fog.png foreground.png; do
     [[ -f "premium-art/$name" ]] || {
       echo "Premium artwork missing $name" >&2; exit 2;
     }
     cp "premium-art/$name" "$ASSET_OUT/premium/$name"
   done
-  javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/ValidateBundledArt.java
-  java -Djava.awt.headless=true -cp "$OUT/tools" ValidateBundledArt "$ASSET_OUT/premium"
+  printf 'Source: supplied premium-art/ four-layer illustration\n' > "$OUT/art-source.txt"
+else
+  javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/GenerateBundledMoonlake.java
+  java -Djava.awt.headless=true -cp "$OUT/tools" GenerateBundledMoonlake \
+    "$ASSET_OUT" "$ASSET_OUT/premium"
+  printf 'Source: original procedural Moonlake art, 1600x1000 four-layer edition\n' > "$OUT/art-source.txt"
 fi
+javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/ValidateBundledArt.java
+java -Djava.awt.headless=true -cp "$OUT/tools" ValidateBundledArt "$ASSET_OUT/premium"
 javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/GeneratedAssetTest.java
 java -Djava.awt.headless=true -cp "$OUT/tools" GeneratedAssetTest "$ASSET_OUT"
 "$TOOLS/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$TOOLS/aapt2" link -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml \
-  --version-code 22 --version-name 2.11.0 -A "$ASSET_OUT" -0 wav \
+  --version-code 23 --version-name 2.12.0 -A "$ASSET_OUT" -0 wav \
   -o "$OUT/unsigned.apk" "$OUT/res.zip"
-# Verify the APK, not only the staging directory: optional premium
-# artwork must be all present or all absent on a clean or repeated build.
-python3 - "$OUT/unsigned.apk" "$PREMIUM_ENABLED" <<'PY'
+# Verify APK contains all four independent bundled artwork PNGs.
+python3 - "$OUT/unsigned.apk" <<'PY'
 import sys
 from zipfile import ZipFile
 
-apk_path, premium_enabled = sys.argv[1], sys.argv[2] == "1"
+apk_path = sys.argv[1]
 expected = {"assets/premium/" + name for name in
             ("scene.png", "water.png", "fog.png", "foreground.png")}
 with ZipFile(apk_path) as apk:
     names = set(apk.namelist())
     packaged = {name for name in names if name.startswith("assets/premium/")
                 and not name.endswith("/")}
-    if premium_enabled and packaged != expected:
-        raise SystemExit("Premium layers missing or unexpected: " + str(sorted(packaged)))
-    if not premium_enabled and packaged:
-        raise SystemExit("Stale premium art leaked into fallback APK: "
-                         + str(sorted(packaged)))
+    if packaged != expected:
+        raise SystemExit("Bundled art missing or unexpected: " + str(sorted(packaged)))
     for required in ("assets/moonlake_v2.png", "assets/note_tap.png",
                      "assets/key_white.png", "assets/note0.wav"):
         if required not in names:
@@ -84,11 +84,11 @@ if [[ ! -f "$KEY" ]]; then
 fi
 "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias "${PIANOPULSE_KEY_ALIAS:-pianopulse}" \
   --ks-pass "pass:${PIANOPULSE_STOREPASS:-android}" --key-pass "pass:${PIANOPULSE_KEYPASS:-android}" \
-  --out "$OUT/PianoPulse-v2.11.0.apk" "$OUT/aligned.apk"
-"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.11.0.apk"
+  --out "$OUT/PianoPulse-v2.12.0.apk" "$OUT/aligned.apk"
+"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.12.0.apk"
 
 # Record the SIGNING FINGERPRINT in artifact output (never a private key).
-"$TOOLS/apksigner" verify --print-certs "$OUT/PianoPulse-v2.11.0.apk" > "$OUT/signing-cert-details.txt"
+"$TOOLS/apksigner" verify --print-certs "$OUT/PianoPulse-v2.12.0.apk" > "$OUT/signing-cert-details.txt"
 if [[ -n "${PIANOPULSE_KEYSTORE:-}" ]]; then
   printf 'Mode: persistent signing keystore supplied through CI or local environment\n' > "$OUT/signing-info.txt"
 else

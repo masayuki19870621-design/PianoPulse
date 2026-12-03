@@ -52,10 +52,11 @@ jobs:
       - name: Upload APK and signer fingerprint
         uses: actions/upload-artifact@v4
         with:
-          name: PianoPulse-v2.11.0-debug
+          name: PianoPulse-v2.12.0-debug
           path: |
-            build/PianoPulse-v2.11.0.apk
+            build/PianoPulse-v2.12.0.apk
             build/signing-info.txt
+            build/art-source.txt
           if-no-files-found: error
 
   # Optional visual smoke test on the ACTUAL Android Canvas renderer.
@@ -73,7 +74,7 @@ jobs:
       - name: Download tested APK
         uses: actions/download-artifact@v4
         with:
-          name: PianoPulse-v2.11.0-debug
+          name: PianoPulse-v2.12.0-debug
           path: preview-apk
       - name: Enable KVM virtualization
         run: |
@@ -93,7 +94,7 @@ jobs:
             mkdir -p preview-screenshots
             adb shell wm size 1600x1000
             adb shell wm density 160
-            adb install preview-apk/PianoPulse-v2.11.0.apk
+            adb install preview-apk/PianoPulse-v2.12.0.apk
             adb shell am start -n jp.pianopulse/.MainActivity
             sleep 4
             adb exec-out screencap -p > preview-screenshots/01-menu.png
@@ -127,6 +128,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: PianoPulse-v2.11.0-tablet-preview
+          name: PianoPulse-v2.12.0-tablet-preview
           path: preview-screenshots/
           if-no-files-found: warn
