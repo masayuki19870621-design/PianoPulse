@@ -57,3 +57,54 @@ jobs:
             build/PianoPulse-v2.10.0.apk
             build/signing-info.txt
           if-no-files-found: error
+
+  # Optional visual smoke test on the ACTUAL Android Canvas renderer.
+  # This is an emulator screenshot, not physical 11-inch device validation.
+  tablet_preview:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - name: Download tested APK
+        uses: actions/download-artifact@v4
+        with:
+          name: PianoPulse-v2.10.0-debug
+          path: preview-apk
+      - name: Enable KVM virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Capture landscape menu and live play on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          profile: pixel_7_pro
+          ram-size: 3072M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -euo pipefail
+            mkdir -p preview-screenshots
+            adb shell wm size 1600x1000
+            adb shell wm density 160
+            adb install preview-apk/PianoPulse-v2.10.0.apk
+            adb shell am start -n jp.pianopulse/.MainActivity
+            sleep 4
+            adb exec-out screencap -p > preview-screenshots/01-menu.png
+            # 1600 x 1000 landscape: first song card is in the right column.
+            adb shell input tap 1150 175
+            sleep 4
+            adb exec-out screencap -p > preview-screenshots/02-play.png
+            adb shell input tap 1530 34
+            sleep 2
+            adb exec-out screencap -p > preview-screenshots/03-paused.png
+            adb shell dumpsys activity activities > preview-screenshots/activity-state.txt
+      - name: Upload emulator screenshot checks
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PianoPulse-v2.10.0-tablet-preview
+          path: preview-screenshots/
+          if-no-files-found: warn
