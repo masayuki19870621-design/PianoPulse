@@ -630,7 +630,13 @@ public final class MainActivity extends Activity {
             FrameLayout.LayoutParams.MATCH_PARENT,FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(layers);
     }
-    @Override protected void onPause() { if (game!=null) game.pause(); super.onPause(); }
+    @Override protected void onPause() {
+        if(game!=null){
+            if(game.mode==6)game.leaveCalibration();
+            else game.pause();
+        }
+        super.onPause();
+    }
     @Override protected void onDestroy() {
         closeSoundtrack();importWorker.shutdownNow();
         if(game!=null)game.pool.release();
@@ -660,7 +666,9 @@ public final class MainActivity extends Activity {
         final RectF layoutMinus=new RectF(),layoutPlus=new RectF();
         final RectF customBackgroundButton=new RectF(),
             layerPackButton=new RectF(),resetBackgroundButton=new RectF(),
-            backupSaveButton=new RectF(),backupRestoreButton=new RectF();
+            backupSaveButton=new RectF(),backupRestoreButton=new RectF(),
+            calibrationButton=new RectF(),calibrationAgain=new RectF(),
+            calibrationApply=new RectF(),calibrationExit=new RectF();
         final RectF speedMinus=new RectF(),speedPlus=new RectF(),
             noteMinus=new RectF(),notePlus=new RectF(),
             pianoHeightMinus=new RectF(),pianoHeightPlus=new RectF(),
@@ -676,7 +684,18 @@ public final class MainActivity extends Activity {
         float dp=density;
         final int[] streams=new int[24];
         int nextStream;
-        int mode; // 0 menu, 1 play, 2 practice, 3 result, 4 paused, 5 settings
+        int mode; // 0 menu, 1 play, 2 practice, 3 result, 4 paused, 5 settings, 6 calibration
+        AudioCalibration calibration;
+        final Runnable calibrationTick=new Runnable(){
+            @Override public void run(){
+                if(mode!=6 || calibration==null || calibration.finished())return;
+                calibration.pulse(SystemClock.uptimeMillis());
+                if(loaded[9])pool.play(samples[9],.49f,.49f,2,0,1.15f);
+                invalidate();
+                if(!calibration.finished())
+                    postAtTime(this,calibration.nextScheduled());
+            }
+        };
         int menuPressedSong=-1;
         int lastDrawnMode=-1;
         long screenRevealAt;
@@ -762,7 +781,32 @@ public final class MainActivity extends Activity {
         boolean lowDetail(){return autoQuality && renderQuality.reduced();}
         void silence() { for(int id:streams) if(id!=0)pool.stop(id); java.util.Arrays.fill(streams,0); nextStream=0; }
         void menu() { closeSoundtrack();silence(); clear(); mode=0; invalidate(); }
-        void back() { if(mode==1) pause(); else menu(); }
+        void back() {
+            if(mode==6)leaveCalibration();
+            else if(mode==1)pause();
+            else menu();
+        }
+        void startCalibration(){
+            if(!loaded[9]){
+                Toast.makeText(MainActivity.this,
+                    "ピアノ音の読み込み中です。もう一度お試しください。",
+                    Toast.LENGTH_SHORT).show();
+                return;
+            }
+            closeSoundtrack();silence();clear();
+            removeCallbacks(calibrationTick);
+            calibration=new AudioCalibration(SystemClock.uptimeMillis());
+            mode=6;
+            postAtTime(calibrationTick,calibration.nextScheduled());
+            invalidate();
+        }
+        void leaveCalibration(){
+            removeCallbacks(calibrationTick);
+            calibration=null;
+            silence();
+            mode=5;
+            invalidate();
+        }
         void pause() { if(mode==1){
             frozen=now();mode=4;
             // A paused touch cannot be resumed reliably as the finger is lifted.
@@ -883,6 +927,7 @@ public final class MainActivity extends Activity {
             if(mode==0) drawMenu(c);
             else if(mode==3) drawResults(c);
             else if(mode==5) drawSettings(c);
+            else if(mode==6) drawCalibration(c);
             else {
                 if(mode==1) {
                     long t=now();
@@ -940,7 +985,7 @@ public final class MainActivity extends Activity {
             c.restore();
             // Idle parallax refresh is intentionally slower than gameplay.
             // Gameplay keeps its own vsync-paced animation and touch timing.
-            if(mode==0 || mode==3 || mode==5)postInvalidateDelayed(50);
+            if(mode==0 || mode==3 || mode==5 || mode==6)postInvalidateDelayed(50);
         }
 
         void drawMenu(Canvas c) {
@@ -1070,6 +1115,58 @@ public final class MainActivity extends Activity {
             label(c,name+"   "+value,x+bw*.5f,y+27*dp,
                 13*dp,INK,Paint.Align.CENTER,false);
         }
+        void drawCalibration(Canvas c){
+            stage.backdrop(c,w,h,SystemClock.uptimeMillis(),60);
+            long now=SystemClock.uptimeMillis();
+            left(c,"P I A N O P U L S E   /   T I M I N G",
+                w*.075f,h*.13f,11*dp,GOLD);
+            left(c,"音とタッチのタイミング調整",w*.075f,h*.216f,28*dp,INK);
+            left(c,"音を聴いて、拍のタイミングで画面中央をタップしてください。",
+                w*.075f,h*.282f,13*dp,SUB);
+            if(calibration==null)return;
+            float cx=w*.50f,cy=h*.473f;
+            long since=now-calibration.lastPulseAt();
+            float pulse=Math.max(0,1f-Math.max(0,since)/380f);
+            float radius=Math.min(h*.15f,75*dp);
+            rr(c,cx-radius*1.7f,cy-radius*.65f,
+                cx+radius*1.7f,cy+radius*.65f,12*dp,0xb01b3044);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2*dp);p.setColor(0xff91b9b8);
+            c.drawCircle(cx,cy,radius*.53f,p);
+            p.setColor(android.graphics.Color.argb(
+                Math.round(130*pulse),224,211,180));
+            c.drawCircle(cx,cy,radius*(.55f+.38f*(1-pulse)),p);
+            p.setStyle(Paint.Style.FILL);
+            label(c,calibration.finished()?"完了":"TAP",cx,cy+5*dp,
+                17*dp,GOLD,Paint.Align.CENTER,true);
+            int used=calibration.samples();
+            left(c,"練習3拍 + 測定11拍  /  収集 "+used+"/"+
+                calibration.expectedMeasurements(),w*.29f,h*.66f,
+                12*dp,INK);
+            if(used>0){
+                int delay=calibration.medianMs();
+                String sign=delay>0?"+":"";
+                right(c,"中央値 "+sign+delay+"ms   /   ばらつき "+
+                    calibration.medianAbsoluteDeviationMs()+"ms",
+                    w*.84f,h*.66f,12*dp,MINT);
+            }
+            float y=h*.74f,buttonH=Math.min(h*.086f,43*dp);
+            button(c,calibrationAgain,w*.16f,y,w*.21f,buttonH,
+                "もう一度測る",false);
+            button(c,calibrationApply,w*.395f,y,w*.23f,buttonH,
+                calibration.sufficient()?
+                    "推定値 "+calibration.suggestedOffset()+"ms を適用":
+                    "測定後に適用",calibration.sufficient());
+            button(c,calibrationExit,w*.65f,y,w*.19f,buttonH,
+                "設定に戻る",false);
+            String message=calibration.finished()?
+                calibration.sufficient()?
+                    "結果は音声遅延とタップの癖を含む推定値です。":
+                    "タップが少ないか、ばらつきが大きい状態です。再測定してください。":
+                "画面の光ではなく、聴こえたピアノ音に合わせてタップ。";
+            center(c,message,h*.905f,11*dp,SUB);
+        }
+
         void drawSettingsLandscape(Canvas c){
             stage.backdrop(c,w,h,SystemClock.uptimeMillis(),60);
             left(c,"P I A N O P U L S E   /   S E T T I N G S",
@@ -1114,8 +1211,8 @@ public final class MainActivity extends Activity {
                 "バックアップ保存",true);
             button(c,backupRestoreButton,lx+bw*.51f,backupY,bw*.49f,37*dp,
                 "バックアップ復元",false);
-            left(c,"音源は含まず、編集譜面・設定・スコアを保存。",
-                rx,by+64*dp,11*dp,SUB);
+            button(c,calibrationButton,rx,backupY,bw,37*dp,
+                "音とタッチのタイミング調整",false);
             button(c,settingsBack,w*.37f,h-66*dp,w*.26f,42*dp,
                 "曲選択へ戻る",true);
         }
@@ -1372,6 +1469,34 @@ public final class MainActivity extends Activity {
                 if(mode==1 && chart!=null)chart.cancelAll();
                 clear();invalidate();return true;
             }
+            if(mode==6){
+                if(action==MotionEvent.ACTION_DOWN){
+                    float tx=event.getX(0)-x0,ty=event.getY(0)-y0;
+                    boolean control=calibrationAgain.contains(tx,ty) ||
+                        calibrationApply.contains(tx,ty) ||
+                        calibrationExit.contains(tx,ty);
+                    if(!control && calibration!=null){
+                        calibration.tap(event.getEventTime());
+                        invalidate();
+                    }
+                }else if(action==MotionEvent.ACTION_UP){
+                    float tx=event.getX(0)-x0,ty=event.getY(0)-y0;
+                    if(calibrationExit.contains(tx,ty)){
+                        leaveCalibration();
+                    }else if(calibrationAgain.contains(tx,ty)){
+                        startCalibration();
+                    }else if(calibrationApply.contains(tx,ty) &&
+                             calibration!=null && calibration.sufficient()){
+                        offset=calibration.suggestedOffset();
+                        prefs.edit().putInt("offset",offset).apply();
+                        Toast.makeText(MainActivity.this,
+                            "判定補正を "+offset+"ms に設定しました",
+                            Toast.LENGTH_LONG).show();
+                        leaveCalibration();
+                    }
+                }
+                return true;
+            }
             if(mode==1 || mode==2){
                 if(action==MotionEvent.ACTION_DOWN || action==MotionEvent.ACTION_POINTER_DOWN)
                     playTouch(event,i);
@@ -1414,6 +1539,10 @@ public final class MainActivity extends Activity {
                 }
                 else if(settingsButton.contains(x,y)){mode=5;invalidate();}
             } else if(mode==5){
+                if(calibrationButton.contains(x,y)){
+                    startCalibration();
+                    return true;
+                }
                 if(backupSaveButton.contains(x,y)){
                     MainActivity.this.exportBackup();
                     return true;
