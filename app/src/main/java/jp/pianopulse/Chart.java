@@ -52,8 +52,14 @@ final class Chart {
     private final List<Note> activeGestures=new ArrayList<>();
     int perfect, great, good, missed, combo, bestCombo, latestVerdict;
 
-    Chart(int song) {
-        keyCount=12;
+    Chart(int song){this(song,12);}
+    /**
+     * Optional 2-octave arrangement for landscape tablets.
+     * Keep existing 12-key preset constructor byte-for-byte compatible.
+     * In 24-key mode a full phrase changes octave, never individual notes.
+     */
+    Chart(int song,int keys) {
+        keyCount=PianoKeys.validate(keys);
         beat = 60000 / new int[]{96,112,132}[song];
         int[][] seq;
         if (song == 0) {
@@ -75,16 +81,22 @@ final class Chart {
         for (int[] block : seq) for (int key : block) {
             long at = LEAD + i * (song == 2 ? beat / 2 : beat);
             if (key >= 0) {
+                // Musical phrasing: alternating full measures in C4 and C5.
+                // This is a genuine 24-key chart, not a stretched 12-key image.
+                int octave=keys==24 && (i/8)%4>=2?12:0;
+                int noteKey=key+octave;
                 if(song==2 && i%16==4) {
-                    notes.add(new Note(key,at,Note.HOLD,at+beat*3L/2,key));
+                    notes.add(new Note(noteKey,at,Note.HOLD,at+beat*3L/2,noteKey));
                 } else if(song==2 && i%16==10) {
                     int destination=WHITE[(i/16+4)%WHITE.length];
                     if(destination==key)destination=WHITE[(i/16+5)%WHITE.length];
-                    notes.add(new Note(key,at,Note.SLIDE,at+beat*3L/2,destination));
+                    notes.add(new Note(noteKey,at,Note.SLIDE,at+beat*3L/2,
+                        destination+octave));
                 } else {
-                    notes.add(new Note(key, at));
+                    notes.add(new Note(noteKey, at));
                 }
-                if (song == 2 && i % 8 == 0) notes.add(new Note((key+7)%12, at));
+                if (song == 2 && i % 8 == 0)
+                    notes.add(new Note((key+7)%12+octave, at));
             }
             i++;
         }
