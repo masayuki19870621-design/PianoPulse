@@ -5,6 +5,7 @@ OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 javac --release 8 -encoding UTF-8 -d "$OUT" \
   app/src/main/java/jp/pianopulse/Chart.java \
+  app/src/main/java/jp/pianopulse/PianoKeys.java \
   app/src/main/java/jp/pianopulse/StageSettings.java \
   app/src/main/java/jp/pianopulse/PlaybackTimeline.java \
   app/src/main/java/jp/pianopulse/ImportedChartBuilder.java \
