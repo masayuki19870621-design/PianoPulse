@@ -649,6 +649,7 @@ public final class MainActivity extends Activity {
             MINT=0xff57e5ca, GOLD=0xffffce83, IVORY=0xfff5eddb, BLACK=0xff111a2a;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         final StageRenderer stage=new StageRenderer(MainActivity.this);
+        final StageHud hud=new StageHud(MainActivity.this);
         final FrameTimingStats frameTiming=new FrameTimingStats();
         final RenderQualityGate renderQuality=new RenderQualityGate();
         int observedFrameWindow;
@@ -1324,23 +1325,14 @@ public final class MainActivity extends Activity {
             stage.draw(c,w,h,margin,fieldTop,line,keysBottom,dp,t,chart,active,flash,
                 visualSpeed,effects,backgroundDim,mode==2,usingVideoFrame(),
                 keyCount,twoRows,lowDetail(),noteSize);
-            left(c,mode==2?"フリー演奏":songTitle(),margin+3*dp,24*dp,15*dp,INK);
-            if(mode!=2 && song==3)
-                left(c,ImportedChartBuilder.NAMES[importedDifficulty],
-                    margin+4*dp,73*dp,11*dp,GOLD);
-            if(mode!=2){
-                left(c,String.format(java.util.Locale.US,"%06d",chart.score()),
-                    margin+3*dp,56*dp,25*dp,MINT);
-                right(c,chart.combo+" COMBO",w-59*dp,56*dp,12*dp,SUB);
-                rr(c,margin,fieldTop-10*dp,w-margin,fieldTop-7*dp,2*dp,PANEL);
-                float d=Math.max(0,Math.min(1,(float)t/chart.end));
-                if(d>0)rr(c,margin,fieldTop-10*dp,margin+(w-2*margin)*d,
-                    fieldTop-7*dp,2*dp,MINT);
-            }else{
-                left(c,"鍵盤をタッチして音名と反応位置を確認できます",
-                    margin+3*dp,53*dp,12*dp,SUB);
-            }
-            button(c,pauseButton,w-margin-39*dp,9*dp,39*dp,34*dp,mode==2?"‹":"Ⅱ",false);
+            String level=mode==2?"PIANO PRACTICE":
+                song==3?ImportedChartBuilder.NAMES[importedDifficulty]:
+                    Chart.LEVELS[song];
+            hud.draw(c,w,h,dp,margin,fieldTop,t,chart,
+                mode==2?"Free Play":songTitle(),level,pauseButton,mode==2);
+            if(mode==2)
+                left(c,"指の位置と鳴る音階を確認できます",
+                    margin+5*dp,fieldTop+22*dp,11*dp,SUB);
             c.save(); c.clipRect(margin,fieldTop,w-margin,line);
             if(mode!=2 && t<Chart.LEAD-350)
                 center(c,t<500?"READY":"鍵盤をタップ",
