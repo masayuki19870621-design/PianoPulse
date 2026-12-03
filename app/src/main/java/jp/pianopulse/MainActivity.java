@@ -546,6 +546,7 @@ public final class MainActivity extends Activity {
             MINT=0xff57e5ca, GOLD=0xffffce83, IVORY=0xfff5eddb, BLACK=0xff111a2a;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         final StageRenderer stage=new StageRenderer(MainActivity.this);
+        final FrameTimingStats frameTiming=new FrameTimingStats();
         final Typeface header = Typeface.create("sans-serif-light", Typeface.NORMAL);
         final Typeface body = Typeface.create("sans-serif-medium", Typeface.NORMAL);
         final RectF tmp = new RectF();
@@ -553,7 +554,8 @@ public final class MainActivity extends Activity {
         final RectF importButton=new RectF();
         final RectF practice = new RectF(), pauseButton = new RectF(), primary = new RectF(),
             secondary = new RectF(), offsetMinus = new RectF(), offsetPlus = new RectF();
-        final RectF settingsButton=new RectF(), settingsBack=new RectF();
+        final RectF settingsButton=new RectF(),settingsBack=new RectF(),
+            fpsToggle=new RectF();
         final RectF videoMinus=new RectF(),videoPlus=new RectF();
         final RectF keysMinus=new RectF(),keysPlus=new RectF();
         final RectF layoutMinus=new RectF(),layoutPlus=new RectF();
@@ -577,7 +579,7 @@ public final class MainActivity extends Activity {
         int importedDifficulty=ImportedChartBuilder.NORMAL;
         int visualSpeed, effects, backgroundDim;
         int keyboardKeys;
-        boolean stackedKeyboard,videoEnabled;
+        boolean stackedKeyboard,videoEnabled,showFps;
         long start, frozen, feedbackAt;
         float w,h,x0,y0,margin,fieldTop,line,keysBottom;
         int feedback;
@@ -606,6 +608,7 @@ public final class MainActivity extends Activity {
             videoEnabled=prefs.getBoolean("videoBackground",true);
             keyboardKeys=prefs.getInt("keyboardKeys",24)==24?24:12;
             stackedKeyboard=prefs.getBoolean("stackedKeyboard",false);
+            showFps=prefs.getBoolean("showFps",false);
             setOnApplyWindowInsetsListener((view,insets) -> {
                 if(android.os.Build.VERSION.SDK_INT >= 30) {
                     android.graphics.Insets v=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -727,6 +730,8 @@ public final class MainActivity extends Activity {
 
         @Override protected void onDraw(Canvas c) {
             super.onDraw(c);
+            if(mode==1 || mode==2)
+                frameTiming.sample(SystemClock.elapsedRealtimeNanos());
             if(!usingVideoFrame())c.drawColor(BG);
             float available = getWidth()-getPaddingLeft()-getPaddingRight();
             h=getHeight()-getPaddingTop()-getPaddingBottom();
@@ -771,6 +776,10 @@ public final class MainActivity extends Activity {
                     }
                 }
                 drawGame(c, mode==1?now():mode==4?frozen:0);
+                if((mode==1 || mode==2) && showFps && frameTiming.fps()>0)
+                    left(c,"FPS "+frameTiming.fps()+
+                        "  /  22ms超 "+frameTiming.slowPercent()+"%",
+                        w*.64f,27*dp,11*dp,GOLD);
                 if(mode==4) {
                     c.drawColor(0xd9111a29);
                     center(c,"一時停止",h*.42f,30*dp,INK);
@@ -860,6 +869,8 @@ public final class MainActivity extends Activity {
             left(c,"P I A N O P U L S E   /   S E T T I N G S",
                 w*.075f,h*.13f,12*dp,GOLD);
             left(c,"演奏設定",w*.075f,h*.22f,29*dp,INK);
+            button(c,fpsToggle,w*.72f,h*.13f,w*.20f,35*dp,
+                "FPS表示  "+(showFps?"ON":"OFF"),false);
             float lx=w*.075f,rx=w*.525f,bw=w*.40f;
             float sy=h*.29f,gap=Math.min(74*dp,h*.13f);
             settingRowAt(c,lx,sy,bw,"ノーツ速度",visualSpeed+"%",speedMinus,speedPlus);
@@ -1094,7 +1105,13 @@ public final class MainActivity extends Activity {
                 if(practice.contains(x,y)){clear(); mode=2; invalidate();}
                 else if(settingsButton.contains(x,y)){mode=5;invalidate();}
             } else if(mode==5){
-                if(customBackgroundButton.contains(x,y)){
+                if(fpsToggle.contains(x,y)){
+                    showFps=!showFps;
+                    prefs.edit().putBoolean("showFps",showFps).apply();
+                    frameTiming.reset();
+                    invalidate();
+                    return true;
+                }else if(customBackgroundButton.contains(x,y)){
                     MainActivity.this.pickBackground();
                     return true;
                 } else if(layerPackButton.contains(x,y)){
