@@ -23,6 +23,10 @@ public final class PlayHudLayoutTest {
                     ok(l.safe(),"no header/score/pause collision: "+
                         w+"x"+h+" @"+dp);
                     ok(l.titleWidth>80,"song title readable");
+                    ok(l.titleTextX-l.ornamentRight>=6f*dp,
+                        "gold ornament and Japanese song title never overlap");
+                    ok(l.elapsedTextX>l.railEnd,
+                        "time capsule starts after progress rail");
                     ok(l.railY<top,"progress rail above incoming notes");
                     ok(l.pauseTop<l.pauseBottom,"pause hit region valid");
                     ok(l.pauseBottom<top,"pause input region outside note lanes");
