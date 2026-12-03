@@ -1,6 +1,7 @@
 package jp.pianopulse;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -42,9 +43,15 @@ final class AudioEventExtractor {
     static List<Chart.DetectedPitch> extract(List<Frame> frames){
         if(frames==null || frames.size()<3)
             throw new IllegalArgumentException("解析できる音声がありません。");
-        double max=0;
-        for(Frame f:frames)max=Math.max(max,f.rms);
-        final double gate=Math.max(.0025,max*.065);
+        // An isolated drum hit or clipping spike must not mask a quiet
+        // piano melody for the rest of the song. Use a robust loudness
+        // percentile rather than one extreme RMS frame.
+        double[] loudness=new double[frames.size()];
+        for(int i=0;i<frames.size();i++)loudness[i]=Math.max(0,frames.get(i).rms);
+        Arrays.sort(loudness);
+        double reference=loudness[Math.min(loudness.length-1,
+            (int)Math.floor((loudness.length-1)*.90))];
+        final double gate=Math.max(.0025,reference*.065);
         ArrayList<Chart.DetectedPitch> notes=new ArrayList<>();
         long lastAt=-10000;
         int lastMidi=-1;
@@ -62,6 +69,12 @@ final class AudioEventExtractor {
                 (after.midi==f.midi && after.strength>f.strength*1.05)))
                 candidate=after;
             if(candidate.midi<0 || candidate.strength<.25)continue;
+            // Reject one-frame pitch spikes (drums and FFT overtone leakage).
+            // A real sustained onset normally appears for at least two hops.
+            boolean stable=f.midi>=0 && (f.midi==before.midi || f.midi==after.midi);
+            if(!stable && i+2<frames.size())
+                stable=after.midi>=0 && after.midi==frames.get(i+2).midi;
+            if(!stable)continue;
             // A weak transient can falsely look like a different note. Demand
             // continuity if there is no strong onset.
             if(!attack && candidate.midi==lastMidi && f.ms-lastAt<260)continue;
