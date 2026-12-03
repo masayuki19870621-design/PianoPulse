@@ -579,6 +579,7 @@ public final class MainActivity extends Activity {
         final int[] streams=new int[24];
         int nextStream;
         int mode; // 0 menu, 1 play, 2 practice, 3 result, 4 paused, 5 settings
+        int menuPressedSong=-1;
         int lastDrawnMode=-1;
         long screenRevealAt;
         int song, offset, nextBeat;
@@ -856,39 +857,97 @@ public final class MainActivity extends Activity {
             button(c,settingsButton,x,oy,available,39*dp,"演奏設定  /  速度・光・判定",false);
         }
 
-        // Wide, airy layouts designed for 11-inch landscape tablets.
-        void drawMenuLandscape(Canvas c){
-            stage.backdrop(c,w,h,SystemClock.uptimeMillis(),47);
-            float left=w*.065f;
-            float right=w*.515f, panelW=w*.415f;
-            left(c,"P I A N O P U L S E   /   M O O N L A K E",left,h*.23f,12*dp,GOLD);
-            label(c,"PianoPulse",left,h*.39f,Math.min(52*dp,h*.10f),
-                INK,Paint.Align.LEFT,true);
-            left(c,"夜の湖に、鍵盤の音を灯す。",left,h*.46f,16*dp,SUB);
-            rr(c,left,h*.50f,left+w*.31f,h*.503f,dp,0x88c8dbd3);
-            left(c,"24 KEYS  •  ORIGINAL MUSIC  •  MOONLIGHT",
-                left,h*.56f,11*dp,MINT);
-            left(c,"自分の曲を取り込み、譜面を編集して演奏。",left,h*.63f,12*dp,SUB);
-            float top=h*.17f, row=Math.min(64*dp,h*.105f);
-            float gap=Math.min(10*dp,h*.014f);
-            for(int i=0;i<3;i++){
-                float y=top+i*(row+gap);
-                songButtons[i].set(right,y,right+panelW,y+row);
-                rr(c,right,y,right+panelW,y+row,10*dp,0xb617273b);
-                left(c,String.format(java.util.Locale.US,"%02d",i+1),
-                    right+14*dp,y+row*.57f,13*dp,GOLD);
-                left(c,Chart.TITLES[i],right+54*dp,y+row*.53f,17*dp,INK);
-                left(c,Chart.LEVELS[i],right+54*dp,y+row*.80f,10*dp,SUB);
-                int best=prefs.getInt("best"+i,0);
-                right(c,best>0?String.format(java.util.Locale.US,"%,d",best):"▶",
-                    right+panelW-16*dp,y+row*.63f,13*dp,MINT);
+        // Quiet, gallery-like composition: scenery remains the hero.
+        private void refinedOutline(Canvas c,RectF b,float r,int color){
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(.65f*dp,.8f));
+            p.setColor(color);
+            c.drawRoundRect(b,r,r,p);
+            p.setStyle(Paint.Style.FILL);
+        }
+        private void hairline(Canvas c,float x1,float y,float x2,int color){
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(.6f,.85f*dp));
+            p.setColor(color);
+            c.drawLine(x1,y,x2,y,p);
+            p.setStyle(Paint.Style.FILL);
+        }
+        private void drawSongSelection(Canvas c,int index,float x,float y,
+                float width,float height,float appear){
+            RectF b=songButtons[index];
+            b.set(x,y,x+width,y+height);
+            boolean pressed=index==menuPressedSong;
+            rr(c,x,y,x+width,y+height,8*dp,
+                pressed?0xcc283f52:0xc11a293a);
+            refinedOutline(c,b,8*dp,pressed?0xaaaacfc6:0x6187999f);
+            // Delicate edge engraving; no flashy animated borders.
+            rr(c,x+1.5f*dp,y+height*.18f,x+3*dp,y+height*.82f,
+                dp,pressed?0xffe6d5aa:0x9db9c7c6);
+            String number=index==0?"01":index==1?"02":"03";
+            label(c,number,x+18*dp,y+height*.53f,14*dp,
+                pressed?GOLD:0xffc9c0a9,Paint.Align.LEFT,true);
+            hairline(c,x+49*dp,y+height*.22f,x+49*dp,0x508f9ba1);
+            label(c,Chart.TITLES[index],x+66*dp,y+height*.48f,
+                Math.min(18*dp,height*.28f),INK,Paint.Align.LEFT,true);
+            left(c,Chart.LEVELS[index],x+66*dp,y+height*.76f,
+                10.5f*dp,0xffb6c1c4);
+            int best=prefs.getInt("best"+index,0);
+            if(best>0){
+                right(c,String.format(java.util.Locale.US,"BEST  %,d",best),
+                    x+width-27*dp,y+height*.72f,10.5f*dp,GOLD);
+            }else{
+                right(c,"NEW  /  未演奏",x+width-27*dp,y+height*.72f,
+                    10*dp,SUB);
             }
-            float y=top+3*(row+gap)+6*dp;
-            button(c,importButton,right,y,panelW,47*dp,
-                importedPitches==null?"音声・動画から譜面を作成":"音声・動画 / 前回の曲",true);
-            button(c,practice,right,y+54*dp,panelW,43*dp,"フリー演奏",false);
-            button(c,settingsButton,right,y+103*dp,panelW,43*dp,
-                "演奏設定  /  鍵盤・速度・演出",false);
+            right(c,"›",x+width-10*dp,y+height*.50f,
+                20*dp,pressed?GOLD:0xffb4c5cd);
+        }
+        void drawMenuLandscape(Canvas c){
+            final long uptime=SystemClock.uptimeMillis();
+            stage.backdrop(c,w,h,uptime,46);
+            float left=w*.068f, right=w*.515f, panelW=w*.410f;
+            float leading=h*.175f;
+            left(c,"P I A N O P U L S E   /   M O O N L A K E",
+                left,leading,11*dp,GOLD);
+            hairline(c,left,leading+13*dp,left+w*.275f,0x67dfcda5);
+            label(c,"PianoPulse",left,h*.34f,
+                Math.min(62*dp,h*.092f),0xfff1f0ea,Paint.Align.LEFT,true);
+            left(c,"音が、夜の景色を変えていく。",left,h*.421f,
+                16*dp,0xffd8e0da);
+            left(c,"11インチ横画面  /  ピアノリズムゲーム",
+                left,h*.477f,11.5f*dp,0xffaabdc4);
+            // A few subdued fine lines: handcrafted instrument motif.
+            float motifY=h*.595f;
+            for(int i=0;i<4;i++){
+                float y=motifY+i*9*dp;
+                p.setShader(null);p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(.8f*dp);
+                p.setColor(i==1?0x76dac8ab:0x448aa5b2);
+                tmp.set(left,y,left+w*.31f,y+18*dp);
+                c.drawArc(tmp,188,145,false,p);
+            }
+            p.setStyle(Paint.Style.FILL);
+            left(c,"01  CHOOSE A SONG",left,h*.748f,11*dp,GOLD);
+            left(c,"好きな曲を取り込み、演奏と譜面編集も可能。",
+                left,h*.794f,12*dp,SUB);
+            left(c,"ORIGINAL  /  ATMOSPHERIC  /  PIANO",
+                left,h*.903f,10*dp,0xffa2b0b5);
+            float top=h*.146f, row=Math.min(70*dp,h*.115f);
+            float gap=Math.min(12*dp,h*.018f);
+            for(int i=0;i<3;i++)
+                drawSongSelection(c,i,right,top+i*(row+gap),panelW,row,1f);
+            float y=top+3*(row+gap)+7*dp;
+            float actionH=Math.min(47*dp,h*.070f);
+            float auxiliaryH=Math.min(43*dp,h*.062f);
+            button(c,importButton,right,y,panelW,actionH,
+                importedPitches==null?"音声・動画から譜面を作成":"音声・動画  /  前回の曲",true);
+            button(c,practice,right,y+actionH+9*dp,panelW,auxiliaryH,
+                "フリー演奏  /  タッチ確認",false);
+            button(c,settingsButton,right,
+                y+actionH+auxiliaryH+18*dp,panelW,auxiliaryH,
+                "演奏設定  /  鍵盤・速度・画質",false);
         }
         void settingRowAt(Canvas c,float x,float y,float bw,String name,String value,
                           RectF minus,RectF plus){
@@ -945,25 +1004,71 @@ public final class MainActivity extends Activity {
                 "曲選択へ戻る",true);
         }
         void drawResultsLandscape(Canvas c){
-            stage.backdrop(c,w,h,SystemClock.uptimeMillis(),60);
-            center(c,"R E S U L T   /   "+songTitle(),h*.15f,13*dp,GOLD);
-            label(c,chart.rank(),w*.285f,h*.48f,95*dp,GOLD,Paint.Align.CENTER,true);
-            label(c,String.format(java.util.Locale.US,"%,d",chart.score())+
-                (newBest?"   NEW BEST":""),w*.285f,h*.60f,22*dp,
-                INK,Paint.Align.CENTER,false);
-            float x=w*.53f,bw=w*.38f,y=h*.28f;
-            rr(c,x,y,x+bw,y+h*.26f,11*dp,0xc313263a);
-            String[] names={"PERFECT","GREAT","GOOD","MISS"};
-            int[] totals={chart.perfect,chart.great,chart.good,chart.missed};
+            long uptime=SystemClock.uptimeMillis();
+            stage.backdrop(c,w,h,uptime,56);
+            long elapsed=uptime-screenRevealAt;
+            float reveal=1f-ScreenTransition.rise(elapsed);
+            left(c,"P I A N O P U L S E   /   P E R F O R M A N C E",
+                w*.075f,h*.14f,11*dp,GOLD);
+            hairline(c,w*.075f,h*.17f,w*.925f,0x5ebac9bd);
+            int perfect=chart.perfect,great=chart.great,good=chart.good,
+                missed=chart.missed;
+            int count=ResultPresentation.total(perfect,great,good,missed);
+            int perfectRate=ResultPresentation.perfectPercent(
+                perfect,great,good,missed);
+            // A single quiet progress arc is a factual PERFECT proportion,
+            // never a fictitious accuracy or fabricated completion metric.
+            float cx=w*.284f,cy=h*.441f,radius=Math.min(h*.180f,w*.14f);
+            tmp.set(cx-radius,cy-radius,cx+radius,cy+radius);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(Math.max(2.5f*dp,h*.008f));
+            p.setColor(0x55788a97);
+            c.drawArc(tmp,-90,360,false,p);
+            p.setColor(0xffc9dfd0);
+            c.drawArc(tmp,-90,360f*perfectRate/100f*reveal,false,p);
+            p.setStyle(Paint.Style.FILL);
+            p.setStrokeCap(Paint.Cap.BUTT);
+            label(c,chart.rank(),cx,cy+Math.min(47*dp,h*.067f),
+                Math.min(98*dp,h*.160f),0xfff3e5c8,
+                Paint.Align.CENTER,true);
+            label(c,"RANK",cx,cy-radius-18*dp,11*dp,GOLD,
+                Paint.Align.CENTER,false);
+            label(c,String.format(java.util.Locale.US,"%,d",chart.score()),
+                cx,h*.731f,Math.min(35*dp,h*.060f),INK,
+                Paint.Align.CENTER,true);
+            label(c,newBest?"NEW BEST":"SCORE  /  100,000",
+                cx,h*.787f,12*dp,newBest?GOLD:SUB,
+                Paint.Align.CENTER,false);
+            label(c,"PERFECT率  "+perfectRate+"%",
+                cx,h*.861f,13*dp,0xffbfdacf,
+                Paint.Align.CENTER,false);
+
+            float x=w*.535f,bw=w*.37f;
+            label(c,"J U D G E M E N T",x,h*.244f,13*dp,
+                GOLD,Paint.Align.LEFT,false);
+            right(c,count+" NOTES",x+bw,h*.244f,11*dp,SUB);
+            String[] labels={"PERFECT","GREAT","GOOD","MISS"};
+            int[] totals={perfect,great,good,missed};
+            int[] colors={0xffc6ddc9,0xffb1cbdc,0xffe7cb98,0xffa38f96};
+            float[] fractions=ResultPresentation.fractions(
+                perfect,great,good,missed);
+            float top=h*.305f,spacing=Math.min(74*dp,h*.105f);
             for(int i=0;i<4;i++){
-                float xx=x+bw*(i+.5f)/4;
-                label(c,names[i],xx,y+34*dp,10*dp,SUB,Paint.Align.CENTER,false);
-                label(c,""+totals[i],xx,y+62*dp,19*dp,INK,Paint.Align.CENTER,false);
+                float y=top+i*spacing;
+                label(c,labels[i],x,y,12*dp,colors[i],
+                    Paint.Align.LEFT,false);
+                right(c,""+totals[i],x+bw,y,16*dp,INK);
+                rr(c,x,y+9*dp,x+bw,y+13*dp,1.5f*dp,0x6871828b);
+                float fill=bw*fractions[i]*reveal;
+                if(fill>0)
+                    rr(c,x,y+9*dp,x+fill,y+13*dp,1.5f*dp,colors[i]);
             }
-            label(c,"最大コンボ  "+chart.bestCombo,
-                x+bw*.5f,y+h*.26f+29*dp,14*dp,MINT,Paint.Align.CENTER,false);
-            button(c,primary,x,y+h*.26f+48*dp,bw,44*dp,"もう一度",true);
-            button(c,secondary,x,y+h*.26f+101*dp,bw,44*dp,"曲選択へ",false);
+            float buttonY=h*.762f,buttonH=Math.min(45*dp,h*.075f);
+            button(c,primary,x,buttonY,bw,buttonH,"もう一度演奏",true);
+            button(c,secondary,x,buttonY+buttonH+10*dp,bw,buttonH,
+                "曲選択へ戻る",false);
         }
 
         void settingRow(Canvas c,float y,String name,String value,RectF minus,RectF plus) {
