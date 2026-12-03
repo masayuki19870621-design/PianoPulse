@@ -21,7 +21,7 @@ connection at runtime.
 - Files: 24 chromatic notes C4-B5, velocities Vel02 and Vel04, .ogg.
 - A complete per-file checksum manifest is at `tools/piano_source_sha256.txt`.
 - The app produces modified PCM WAV excerpts at build time:
-  44,100 Hz, 16-bit stereo, 2.70-second maximum, soft fade after 2.35 seconds,
+  44,100 Hz, 16-bit stereo, 2.10-second maximum, soft fade after 1.70 seconds,
   and 78% input level for headroom.
 - No copyrighted commercial game recordings or unlicensed SoundFonts are used.
 - These are **upright** piano recordings, not a concert-grand sample library.
@@ -49,3 +49,18 @@ recorded SoundPool samples finish loading. No change to saved charts or timing.
 Remaining limitations: this is a sample player without full key-off/hold
 pedal modeling, multi-round-robin note variation, acoustic sympathetic
 resonance, or user-adjustable reverb.
+
+## v2.15 fallback and field diagnostics
+
+A dedicated low-memory backup SoundPool preloads the legacy short notes before
+loading the 48 stereo recordings into a separate pool. Every keyboard tap
+attempts the recorded note first. If the recorded sample is not decoded or
+SoundPool returns stream ID 0, playback automatically uses the already-loaded
+backup sample. Diagnostic Toasts and Android logcat tag `PianoPulseAudio`
+show the number of loaded premium/backup samples if both engines fail.
+Per-note PCM peaks are normalized within safe limits (soft and strong
+separately) to prevent exceptionally quiet notes. On low-memory devices the
+recordings are 2.1 seconds instead of 2.7 to limit decoded RAM.
+
+Android hardware audio output, media-volume state, and end-user device
+compatibility still require real-device validation.

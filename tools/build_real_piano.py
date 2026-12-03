@@ -10,6 +10,7 @@ An unavailable or changed source is an error, not a silent low-quality release.
 from __future__ import annotations
 
 import argparse
+import array
 import hashlib
 import pathlib
 import re
@@ -27,7 +28,7 @@ BASE = (
 )
 NOTES = ("C", "Cs", "D", "Ds", "E", "F", "Fs", "G", "Gs", "A", "As", "B")
 CHECKSUMS = pathlib.Path(__file__).with_name("piano_source_sha256.txt")
-DURATION = 2.70
+DURATION = 2.10
 RATE = 44100
 
 
@@ -82,8 +83,8 @@ def convert(ffmpeg: str, source: pathlib.Path, dest: pathlib.Path) -> None:
         [
             ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
             "-i", str(source), "-af",
-            "atrim=end=2.70,asetpts=PTS-STARTPTS,"
-            "afade=t=out:st=2.35:d=0.35,volume=0.78",
+            "atrim=end=2.10,asetpts=PTS-STARTPTS,"
+            "afade=t=out:st=1.70:d=0.40,volume=0.78",
             "-ar", str(RATE), "-ac", "2", "-c:a", "pcm_s16le", str(dest)
         ],
         check=True,
@@ -94,9 +95,30 @@ def convert(ffmpeg: str, source: pathlib.Path, dest: pathlib.Path) -> None:
                 or w.getsampwidth() != 2 or w.getcomptype() != "NONE"):
             raise ValueError("Unrecognized generated WAV: " + str(dest))
         length = w.getnframes() / RATE
-        if not 2.0 <= length <= DURATION + 0.02:
+        if not 2.02 <= length <= DURATION + 0.02:
             raise ValueError("Unexpected sample length: " + str(dest) +
                              " " + str(length))
+    # Original C4-B5 recordings differ substantially in loudness. Level
+    # each completed piano recording to a safe attack peak while keeping
+    # the acoustic waveform intact. Soft and strong retain separate ranges.
+    with wave.open(str(dest), "rb") as w:
+        params = w.getparams()
+        frames = w.readframes(w.getnframes())
+    pcm = array.array("h")
+    pcm.frombytes(frames)
+    if sys.byteorder != "little":
+        pcm.byteswap()
+    peak = max(map(abs, pcm), default=0)
+    if peak < 150:
+        raise ValueError("Silent or damaged piano recording: " + str(dest))
+    target = 12500 if "_soft" in dest.name else 23500
+    scale = min(4.0, target / peak)
+    leveled = array.array("h", (max(-32768,min(32767,round(v*scale))) for v in pcm))
+    if sys.byteorder != "little":
+        leveled.byteswap()
+    with wave.open(str(dest), "wb") as w:
+        w.setparams(params)
+        w.writeframes(leveled.tobytes())
 
 
 def main() -> None:

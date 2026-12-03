@@ -756,7 +756,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         closeSoundtrack();importWorker.shutdownNow();
-        if(game!=null)game.pool.release();
+        if(game!=null)game.soundBank.release();
         super.onDestroy();
     }
     @Override public void onBackPressed() { if(game.mode!=0) game.back(); else super.onBackPressed(); }
@@ -793,25 +793,20 @@ public final class MainActivity extends Activity {
             effectMinus=new RectF(),effectPlus=new RectF(),
             dimMinus=new RectF(),dimPlus=new RectF();
         final SparseIntArray held = new SparseIntArray();
-        final int[] active = new int[24], samples = new int[12];
-        final int[] recordedSamples = new int[48];
+        final int[] active = new int[24];
         final long[] flash = new long[24];
-        final boolean[] loaded = new boolean[12];
-        final boolean[] recordedLoaded = new boolean[48];
-        final SoundPool pool;
+        final PianoSoundBank soundBank;
+        long lastAudioWarning=Long.MIN_VALUE/2;
         final SharedPreferences prefs = getSharedPreferences("pulse", MODE_PRIVATE);
         final float density=getResources().getDisplayMetrics().density;
         float dp=density;
-        final int[] streams=new int[48];
-        int nextStream;
-        int mode; // 0 menu, 1 play, 2 practice, 3 result, 4 paused, 5 settings, 6 calibration
+         int mode; // 0 menu, 1 play, 2 practice, 3 result, 4 paused, 5 settings, 6 calibration
         AudioCalibration calibration;
         final Runnable calibrationTick=new Runnable(){
             @Override public void run(){
                 if(mode!=6 || calibration==null || calibration.finished())return;
                 calibration.pulse(SystemClock.uptimeMillis());
-                if(loaded[9] || recordedLoaded[18] || recordedLoaded[19])
-                    play(9,.49f,1f);
+                if(soundBank.readyFor(9))play(9,.49f,1f);
                 invalidate();
                 if(!calibration.finished())
                     postDelayed(this,Math.max(0,
@@ -839,29 +834,7 @@ public final class MainActivity extends Activity {
             setFocusableInTouchMode(true);
             setClickable(true);
             setContentDescription("PianoPulse 曲選択");
-            final AudioAttributes spec = new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
-            pool = new SoundPool.Builder().setMaxStreams(24).setAudioAttributes(spec).build();
-            pool.setOnLoadCompleteListener((sp,id,status) -> {
-                if(status==0) {
-                    for(int n=0;n<12;n++) if(samples[n]==id) loaded[n]=true;
-                    for(int n=0;n<48;n++) if(recordedSamples[n]==id) recordedLoaded[n]=true;
-                }
-            });
-            // Warm recorded piano for all 24 keys, with separate gentle/strong
-            // velocity recordings. Preserve the old synthesized bank as fallback.
-            for(int i=0;i<24;i++) for(int v=0;v<2;v++) {
-                int slot=i*2+v;
-                String name=String.format(java.util.Locale.ROOT,
-                    "piano_%02d_%s.wav",i,v==0?"soft":"strong");
-                try (AssetFileDescriptor fd=getAssets().openFd(name)) {
-                    recordedSamples[slot]=pool.load(fd,2);
-                }catch(java.io.IOException ignored) {}
-            }
-            for(int i=0;i<12;i++) {
-                try (AssetFileDescriptor fd = getAssets().openFd("note"+i+".wav")) { samples[i]=pool.load(fd,1); }
-                catch(java.io.IOException ignored) {}
-            }
+            soundBank=new PianoSoundBank(MainActivity.this);
             offset=StageSettings.offset(prefs.getInt("offset",0));
             visualSpeed=StageSettings.speed(prefs.getInt("visualSpeed",100));
             noteSize=StageSettings.noteSize(prefs.getInt("noteSize",100));
@@ -886,27 +859,22 @@ public final class MainActivity extends Activity {
         }
 
         void play(int key,float volume,float rate) {
-            if(key<0 || key>=24)return;
-            int preferred=key*2+(volume>=.70f?1:0);
-            int alternative=key*2+(volume>=.70f?0:1);
-            int id=recordedLoaded[preferred]?recordedSamples[preferred]:
-                recordedLoaded[alternative]?recordedSamples[alternative]:0;
-            boolean real=id!=0;
-            if(!real) {
-                int original=key%12;
-                if(!loaded[original])return;
-                id=samples[original];
+            if(soundBank.play(key,volume,rate))return;
+            long now=SystemClock.uptimeMillis();
+            if(now-lastAudioWarning>7000) {
+                lastAudioWarning=now;
+                AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);
+                int volumeLevel=audio==null?-1:
+                    audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+                String diagnostic=soundBank.status();
+                android.util.Log.e("PianoPulseAudio",
+                    "Silent piano play: "+diagnostic+" mediaVolume="+volumeLevel);
+                Toast.makeText(MainActivity.this,volumeLevel==0
+                    ?"メディア音量が0です。端末の音量を上げてください。"
+                    :"ピアノ音を準備中です（"+diagnostic+"）。"+
+                     "音量ボタンも確認してください。",
+                    Toast.LENGTH_LONG).show();
             }
-            // Recorded C4-B5 keys play at their actual native pitch.
-            // Only intentional rate variation (e.g. accompaniment bass)
-            // modifies the frequency. Synthetic fallback still transposes.
-            float pitch=real?rate:rate*(key>=12?2f:1f);
-            pitch=Math.min(2f,Math.max(.5f,pitch));
-            float gain=real?Math.min(.85f,Math.max(0,volume*.80f)):volume;
-            int slot=nextStream++%streams.length;
-            // Do not cut a note's natural tail on every repeat; SoundPool
-            // manages polyphony and steals voices only under real pressure.
-            streams[slot]=pool.play(id,gain,gain,2,0,pitch);
         }
         void clear() { held.clear(); java.util.Arrays.fill(active,0); java.util.Arrays.fill(flash,0); }
         void resetPerformance(){
@@ -930,7 +898,7 @@ public final class MainActivity extends Activity {
             invalidate();
         }
         boolean lowDetail(){return autoQuality && renderQuality.reduced();}
-        void silence() { for(int id:streams) if(id!=0)pool.stop(id); java.util.Arrays.fill(streams,0); nextStream=0; }
+        void silence() { soundBank.stopAll(); }
         void menu() { closeSoundtrack();silence(); clear(); mode=0; invalidate(); }
         void back() {
             if(mode==6)leaveCalibration();
@@ -938,7 +906,7 @@ public final class MainActivity extends Activity {
             else menu();
         }
         void startCalibration(){
-            if(!loaded[9] && !recordedLoaded[18] && !recordedLoaded[19]){
+            if(!soundBank.readyFor(9)){
                 Toast.makeText(MainActivity.this,
                     "ピアノ音の読み込み中です。もう一度お試しください。",
                     Toast.LENGTH_SHORT).show();
