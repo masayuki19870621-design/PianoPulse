@@ -1329,7 +1329,7 @@ public final class MainActivity extends Activity {
                 song==3?ImportedChartBuilder.NAMES[importedDifficulty]:
                     Chart.LEVELS[song];
             hud.draw(c,w,h,dp,margin,fieldTop,t,chart,
-                mode==2?"Free Play":songTitle(),level,pauseButton,mode==2);
+                mode==2?"Free Play":songTitle(),level,pauseButton,mode==2,keyCount);
             if(mode==2)
                 left(c,"指の位置と鳴る音階を確認できます",
                     margin+5*dp,fieldTop+22*dp,11*dp,SUB);
