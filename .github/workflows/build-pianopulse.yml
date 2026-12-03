@@ -52,9 +52,9 @@ jobs:
       - name: Upload APK and signer fingerprint
         uses: actions/upload-artifact@v4
         with:
-          name: PianoPulse-v2.10.0-debug
+          name: PianoPulse-v2.11.0-debug
           path: |
-            build/PianoPulse-v2.10.0.apk
+            build/PianoPulse-v2.11.0.apk
             build/signing-info.txt
           if-no-files-found: error
 
@@ -73,7 +73,7 @@ jobs:
       - name: Download tested APK
         uses: actions/download-artifact@v4
         with:
-          name: PianoPulse-v2.10.0-debug
+          name: PianoPulse-v2.11.0-debug
           path: preview-apk
       - name: Enable KVM virtualization
         run: |
@@ -93,29 +93,40 @@ jobs:
             mkdir -p preview-screenshots
             adb shell wm size 1600x1000
             adb shell wm density 160
-            adb install preview-apk/PianoPulse-v2.10.0.apk
+            adb install preview-apk/PianoPulse-v2.11.0.apk
             adb shell am start -n jp.pianopulse/.MainActivity
             sleep 4
             adb exec-out screencap -p > preview-screenshots/01-menu.png
             # Verify the dense 11-inch 5-row settings layout too.
-            adb shell input tap 1160 720
-            sleep 1
+            # Coordinates are actual 1600x1000 device pixels, not a
+            # scaled screenshot preview. Settings is around y=725..785.
+            adb shell input tap 1110 752
+            sleep 2
             adb exec-out screencap -p > preview-screenshots/02-settings.png
-            adb shell input tap 765 878
-            sleep 1
+            adb shell uiautomator dump /sdcard/pianopulse-ui.xml >/dev/null 2>&1 || true
+            adb shell cat /sdcard/pianopulse-ui.xml > preview-screenshots/02-settings-ui.xml || true
+            # Return through the Settings screen bottom-center button.
+            adb shell input tap 800 917
+            sleep 2
             # First song card on the right side of 1600x1000 landscape.
-            adb shell input tap 1150 175
+            adb shell input tap 1120 191
             sleep 4
             adb exec-out screencap -p > preview-screenshots/03-play.png
-            # Tap within the actual diamond hitbox on a 1536-pixel-wide emulator.
-            adb shell input tap 1505 53
+            adb shell uiautomator dump /sdcard/pianopulse-ui.xml >/dev/null 2>&1 || true
+            adb shell cat /sdcard/pianopulse-ui.xml > preview-screenshots/03-play-ui.xml || true
+            # Center of the rendered 80px pause diamond, with expanded hit area.
+            adb shell input tap 1535 60
             sleep 2
             adb exec-out screencap -p > preview-screenshots/04-paused.png
+            adb shell uiautomator dump /sdcard/pianopulse-ui.xml >/dev/null 2>&1 || true
+            adb shell cat /sdcard/pianopulse-ui.xml > preview-screenshots/04-paused-ui.xml || true
+            # The visual smoke result is advisory; include observable state
+            # in the artifact so a false tap cannot be reported as verified.
             adb shell dumpsys activity activities > preview-screenshots/activity-state.txt
       - name: Upload emulator screenshot checks
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: PianoPulse-v2.10.0-tablet-preview
+          name: PianoPulse-v2.11.0-tablet-preview
           path: preview-screenshots/
           if-no-files-found: warn
