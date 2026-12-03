@@ -14,6 +14,7 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.Locale;
+import java.io.File;
 
 /**
  * Small, paged, touch-friendly editor for imported charts.
@@ -27,23 +28,32 @@ final class ChartEditorUi {
     private final EditableChart chart;
     private final String difficulty;
     private final float[] waveform;
+    private final File audioFile;
     private final Runnable onSave,onPlay,onBack,onReset;
 
     ChartEditorUi(Activity activity,EditableChart chart,String difficulty,float[] waveform,
-                  Runnable onSave,Runnable onPlay,Runnable onBack,Runnable onReset) {
+                  File audioFile,Runnable onSave,Runnable onPlay,Runnable onBack,Runnable onReset) {
         this.activity=activity;
         this.chart=chart;
         this.difficulty=difficulty;
         this.waveform=waveform;
+        this.audioFile=audioFile;
         this.onSave=onSave;
         this.onPlay=onPlay;
         this.onBack=onBack;
         this.onReset=onReset;
     }
+    private String[] noteLabels(){
+        String[] labels=new String[chart.keyCount()];
+        for(int i=0;i<labels.length;i++)
+            labels[i]=chart.keyCount()==24?PianoKeys.label(i):Chart.NAMES[i];
+        return labels;
+    }
     private int px(int dp){return Math.round(dp*activity.getResources().getDisplayMetrics().density);}
     private String describe(EditableChart.Event n,int index){
         String text=String.format(Locale.US,"%03d   %6.2fs   %s   %s",
-            index+1,n.atMs/1000.0,Chart.NAMES[n.key],TYPES[n.type]);
+            index+1,n.atMs/1000.0,
+            chart.keyCount()==24?PianoKeys.label(n.key):Chart.NAMES[n.key],TYPES[n.type]);
         if(n.type!=Chart.Note.TAP)
             text+=String.format(Locale.US,"  %.2fs",n.lengthMs/1000.0);
         if(n.type==Chart.Note.SLIDE)text+=" → "+Chart.NAMES[n.targetKey];
@@ -85,27 +95,66 @@ final class ChartEditorUi {
             });
         LinearLayout actions=new LinearLayout(activity);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.addView(control("◀",()->view.shift(-1)),
+        final EditorAudioPreview[] preview=new EditorAudioPreview[1];
+        actions.addView(control("◀",()->{
+            if(preview[0]!=null)preview[0].resetSection();
+            view.shift(-1);
+        }),
             new LinearLayout.LayoutParams(0,px(44),1));
-        actions.addView(control("▶",()->view.shift(1)),
+        actions.addView(control("▶",()->{
+            if(preview[0]!=null)preview[0].resetSection();
+            view.shift(1);
+        }),
             new LinearLayout.LayoutParams(0,px(44),1));
-        actions.addView(control("＋拡大",()->view.zoom(true)),
+        actions.addView(control("＋拡大",()->{
+            if(preview[0]!=null)preview[0].resetSection();
+            view.zoom(true);
+        }),
             new LinearLayout.LayoutParams(0,px(44),2));
-        actions.addView(control("－縮小",()->view.zoom(false)),
+        actions.addView(control("－縮小",()->{
+            if(preview[0]!=null)preview[0].resetSection();
+            view.zoom(false);
+        }),
             new LinearLayout.LayoutParams(0,px(44),2));
         outer.addView(actions);
+        final Button playButton=control("▶ 表示区間を試聴",()->{
+            if(preview[0]!=null)preview[0].playOrPause(view.pageStart(),view.windowMs());
+        });
+        playButton.setEnabled(false);
+        outer.addView(playButton,new LinearLayout.LayoutParams(-1,px(45)));
         int screen=activity.getResources().getDisplayMetrics().heightPixels;
         int height=Math.max(px(230),Math.min(px(415),(int)(screen*.48f)));
         outer.addView(view,new LinearLayout.LayoutParams(-1,height));
         outer.addView(info);
-        new AlertDialog.Builder(activity)
+        AlertDialog dialog=new AlertDialog.Builder(activity)
             .setTitle("波形編集 / "+difficulty)
             .setView(outer)
             .setPositiveButton("この譜面で演奏",(d,w)->onPlay.run())
             .setNeutralButton("一覧編集",(d,w)->showPage(0))
             .setNegativeButton("プレビュー",(d,w)->onBack.run())
-            .show();
+            .create();
+        dialog.setOnDismissListener(d->{
+            if(preview[0]!=null){preview[0].release();preview[0]=null;}
+        });
+        dialog.show();
         view.announceViewport();
+        if(audioFile!=null){
+            try{
+                preview[0]=new EditorAudioPreview(audioFile,
+                    new EditorAudioPreview.Listener(){
+                        @Override public void onReady(boolean ready,String status){
+                            playButton.setEnabled(ready);
+                            info.setText(status);
+                        }
+                        @Override public void onPosition(long ms,boolean playing){
+                            view.setPlaybackMs(ms);
+                            playButton.setText(playing?"Ⅱ 一時停止":"▶ 表示区間を試聴");
+                        }
+                    });
+            }catch(Exception error){
+                info.setText("この音源は試聴できません: "+error.getMessage());
+            }
+        }
     }
 
     void showPage(int requestedPage){
@@ -177,12 +226,12 @@ final class ChartEditorUi {
         content.setPadding(px(20),px(3),px(20),px(12));
         scroll.addView(content);
         EditText time=number(content,"原曲の時刻（ミリ秒）",original.atMs);
-        Spinner key=choice(content,"押す鍵盤",Chart.NAMES,original.key);
+        Spinner key=choice(content,"押す鍵盤",noteLabels(),original.key);
         Spinner type=choice(content,"ノーツ種類",TYPES,original.type);
         EditText duration=number(content,"長さ（ミリ秒・TAPは無視）",
             original.type==Chart.Note.TAP?600:original.lengthMs);
-        Spinner target=choice(content,"SLIDEの終点鍵盤",Chart.NAMES,
-            original.type==Chart.Note.SLIDE?original.targetKey:(original.key+2)%12);
+        Spinner target=choice(content,"SLIDEの終点鍵盤",noteLabels(),
+            original.type==Chart.Note.SLIDE?original.targetKey:(original.key+2)%chart.keyCount());
         AlertDialog.Builder builder=new AlertDialog.Builder(activity)
             .setTitle(adding?"ノーツを追加":"ノーツを修正 #"+(index+1))
             .setView(scroll)
