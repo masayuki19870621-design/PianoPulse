@@ -266,26 +266,39 @@ final class StageRenderer {
             long[] flashes,int[] active,int effects,int keys,boolean stacked,
             float bottom){
         if(effects<=0)return;
-        long u=SystemClock.uptimeMillis();
+        long now=SystemClock.uptimeMillis();
         float kw=(w-margin*2)/KeyboardViewport.visualWhiteCount(keys,stacked);
-        for(int k=0;k<keys;k++){
-            long remaining=flashes[k]-u;
-            if(remaining<=0 && active[k]<=0)continue;
-            float progress=remaining>0?1f-Math.min(1f,remaining/180f):.65f;
-            float x=KeyboardViewport.centerX(k,margin,w-margin*2,keys,stacked);
-            float hitY=KeyboardViewport.impactY(k,line,bottom,keys,stacked);
-            float radius=kw*(.19f+.48f*progress)*(effects==3?1.45f:1);
-            solid(Color.argb(Math.max(0,Math.round(90*(1-progress))),111,238,218));
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth((1.2f+effects*.6f)*dp);
-            c.drawCircle(x,hitY,radius,p);
-            p.setStyle(Paint.Style.FILL);
-            if(effects>=2){
-                for(int j=0;j<4+effects*2;j++){
-                    float a=(float)(j*Math.PI*2/(4+effects*2)+k*.39);
-                    float d=(float)(radius*(.7+fract(Math.sin(j*28.3+k)*50)*.5));
-                    solid(Color.argb(Math.max(0,Math.round(130*(1-progress))),231,242,229));
-                    c.drawCircle(x+(float)Math.cos(a)*d,hitY+(float)Math.sin(a)*d,
-                        Math.max(.7f,dp*.8f),p);
+        for(int key=0;key<keys;key++){
+            long remaining=flashes[key]-now;
+            boolean held=active[key]>0;
+            if(remaining<=0 && !held)continue;
+            float x=KeyboardViewport.centerX(key,margin,w-margin*2,keys,stacked);
+            float y=KeyboardViewport.impactY(key,line,bottom,keys,stacked);
+            float t=remaining>0?VisualMotion.progress(remaining):1;
+            float fade=remaining>0?VisualMotion.fade(t):0;
+            int glow=key>=12?0xffc3bbeb:0xffa2e9d9;
+            // One soft, compact bloom. No radial fireworks or repeated rings.
+            solid(Color.argb((int)(8+fade*32+(held?13:0)),
+                Color.red(glow),Color.green(glow),Color.blue(glow)));
+            c.drawCircle(x,y,kw*(held?.23f:.15f+VisualMotion.easeOut(t)*.31f),p);
+            if(remaining>0){
+                solid(Color.argb((int)(fade*86),230,232,206));
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(Math.max(.7f*dp,kw*.018f));
+                float size=kw*(.14f+VisualMotion.easeOut(t)*.40f);
+                rect.set(x-size,y-size*.24f,x+size,y+size*.24f);
+                c.drawOval(rect,p);
+                p.setStyle(Paint.Style.FILL);
+                // A handful of different trajectories, almost imperceptible.
+                int count=effects>=3?7:effects==2?5:3;
+                for(int i=0;i<count;i++){
+                    double angle=(key*1.78+i*2.399);
+                    float dx=(float)Math.cos(angle)*kw*(.07f+.32f*VisualMotion.drift(key,i,remaining));
+                    float dy=(float)Math.sin(angle)*kw*.13f
+                        -kw*.23f*VisualMotion.easeOut(t);
+                    int alpha=(int)(fade*(i%2==0?135:75));
+                    solid(Color.argb(alpha,236,228,i%2==0?196:225));
+                    c.drawCircle(x+dx,y+dy,Math.max(.6f*dp,kw*.027f*(1-t)),p);
                 }
             }
         }
