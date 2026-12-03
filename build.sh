@@ -20,7 +20,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/GeneratedAssetTest.java
 java -Djava.awt.headless=true -cp "$OUT/tools" GeneratedAssetTest app/src/main/assets
 "$TOOLS/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$TOOLS/aapt2" link -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml \
-  --version-code 18 --version-name 2.7.0 -A app/src/main/assets -0 wav \
+  --version-code 19 --version-name 2.8.0 -A app/src/main/assets -0 wav \
   -o "$OUT/unsigned.apk" "$OUT/res.zip"
 javac --release 8 -encoding UTF-8 -cp "$PLATFORM" -d "$OUT/classes" app/src/main/java/jp/pianopulse/*.java
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
@@ -28,12 +28,25 @@ jar cf "$OUT/classes.jar" -C "$OUT/classes" .
 (cd "$OUT/dex"; zip -q -j "$OUT/unsigned.apk" classes.dex)
 "$TOOLS/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 KEY=${PIANOPULSE_KEYSTORE:-"$OUT/pianopulse-test.jks"}
+if [[ -n "${PIANOPULSE_KEYSTORE:-}" ]]; then
+  : "${PIANOPULSE_STOREPASS:?Signed release needs PIANOPULSE_STOREPASS}"
+  : "${PIANOPULSE_KEYPASS:?Signed release needs PIANOPULSE_KEYPASS}"
+fi
 if [[ ! -f "$KEY" ]]; then
   if [[ -n "${PIANOPULSE_KEYSTORE:-}" ]]; then echo "Keystore does not exist" >&2; exit 2; fi
   keytool -genkeypair -keystore "$KEY" -alias pianopulse -storepass android -keypass android \
     -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=PianoPulse Test' >/dev/null 2>&1
 fi
-"$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias pianopulse \
+"$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias "${PIANOPULSE_KEY_ALIAS:-pianopulse}" \
   --ks-pass "pass:${PIANOPULSE_STOREPASS:-android}" --key-pass "pass:${PIANOPULSE_KEYPASS:-android}" \
-  --out "$OUT/PianoPulse-v2.7.0.apk" "$OUT/aligned.apk"
-"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.7.0.apk"
+  --out "$OUT/PianoPulse-v2.8.0.apk" "$OUT/aligned.apk"
+"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.8.0.apk"
+
+# Record the SIGNING FINGERPRINT in artifact output (never a private key).
+"$TOOLS/apksigner" verify --print-certs "$OUT/PianoPulse-v2.8.0.apk" > "$OUT/signing-cert-details.txt"
+if [[ -n "${PIANOPULSE_KEYSTORE:-}" ]]; then
+  printf 'Mode: persistent signing keystore supplied through CI or local environment\n' > "$OUT/signing-info.txt"
+else
+  printf 'Mode: EPHEMERAL TEST SIGNATURE. Cannot safely overwrite prior differently signed APKs.\n' > "$OUT/signing-info.txt"
+fi
+grep -i 'Signer #1 certificate SHA-256 digest' "$OUT/signing-cert-details.txt" >> "$OUT/signing-info.txt"
