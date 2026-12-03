@@ -693,7 +693,8 @@ public final class MainActivity extends Activity {
                 if(loaded[9])pool.play(samples[9],.49f,.49f,2,0,1.15f);
                 invalidate();
                 if(!calibration.finished())
-                    postAtTime(this,calibration.nextScheduled());
+                    postDelayed(this,Math.max(0,
+                        calibration.nextScheduled()-SystemClock.uptimeMillis()));
             }
         };
         int menuPressedSong=-1;
@@ -797,7 +798,8 @@ public final class MainActivity extends Activity {
             removeCallbacks(calibrationTick);
             calibration=new AudioCalibration(SystemClock.uptimeMillis());
             mode=6;
-            postAtTime(calibrationTick,calibration.nextScheduled());
+            postDelayed(calibrationTick,Math.max(0,
+                calibration.nextScheduled()-SystemClock.uptimeMillis()));
             invalidate();
         }
         void leaveCalibration(){
