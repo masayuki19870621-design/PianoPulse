@@ -547,6 +547,8 @@ public final class MainActivity extends Activity {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         final StageRenderer stage=new StageRenderer(MainActivity.this);
         final FrameTimingStats frameTiming=new FrameTimingStats();
+        final RenderQualityGate renderQuality=new RenderQualityGate();
+        int observedFrameWindow;
         final Typeface header = Typeface.create("sans-serif-light", Typeface.NORMAL);
         final Typeface body = Typeface.create("sans-serif-medium", Typeface.NORMAL);
         final RectF tmp = new RectF();
@@ -633,6 +635,11 @@ public final class MainActivity extends Activity {
             }
         }
         void clear() { held.clear(); java.util.Arrays.fill(active,0); java.util.Arrays.fill(flash,0); }
+        void resetPerformance(){
+            frameTiming.reset();
+            renderQuality.reset();
+            observedFrameWindow=0;
+        }
         void silence() { for(int id:streams) if(id!=0)pool.stop(id); java.util.Arrays.fill(streams,0); nextStream=0; }
         void menu() { closeSoundtrack();silence(); clear(); mode=0; invalidate(); }
         void back() { if(mode==1) pause(); else menu(); }
@@ -687,7 +694,7 @@ public final class MainActivity extends Activity {
         void beginImported() {
             if(importedPitches==null || importedPitches.isEmpty())return;
             if(!prepareSoundtrack()){menu();return;}
-            clear();song=3;
+            clear();resetPerformance();song=3;
             chart=new Chart(getEdits(importedDifficulty));
             nextBeat=0;feedbackAt=-10000;feedback=0;
             soundtrackStarted=false;
@@ -695,7 +702,7 @@ public final class MainActivity extends Activity {
         }
         void begin(int s) {
             closeSoundtrack();
-            clear(); song=s; chart=new Chart(s); nextBeat=-(int)(Chart.LEAD/chart.beat); feedbackAt=-10000; feedback=0;
+            clear();resetPerformance(); song=s; chart=new Chart(s); nextBeat=-(int)(Chart.LEAD/chart.beat); feedbackAt=-10000; feedback=0;
             mode=1; start=SystemClock.uptimeMillis(); invalidate();
         }
         void finish() {
@@ -732,8 +739,14 @@ public final class MainActivity extends Activity {
 
         @Override protected void onDraw(Canvas c) {
             super.onDraw(c);
-            if(mode==1 || mode==2)
+            if(mode==1 || mode==2){
                 frameTiming.sample(SystemClock.elapsedRealtimeNanos());
+                int window=frameTiming.completedWindows();
+                if(window!=observedFrameWindow){
+                    observedFrameWindow=window;
+                    renderQuality.observe(frameTiming.fps(),frameTiming.slowPercent());
+                }
+            }
             if(!usingVideoFrame())c.drawColor(BG);
             float available = getWidth()-getPaddingLeft()-getPaddingRight();
             h=getHeight()-getPaddingTop()-getPaddingBottom();
@@ -784,8 +797,9 @@ public final class MainActivity extends Activity {
                 drawGame(c, mode==1?now():mode==4?frozen:0);
                 if((mode==1 || mode==2) && showFps && frameTiming.fps()>0)
                     left(c,"FPS "+frameTiming.fps()+
-                        "  /  22ms超 "+frameTiming.slowPercent()+"%",
-                        w*.64f,27*dp,11*dp,GOLD);
+                        " / 22ms超 "+frameTiming.slowPercent()+"%"+
+                        (renderQuality.reduced()?" / 軽量描画":""),
+                        w*.61f,27*dp,11*dp,GOLD);
                 if(mode==4) {
                     c.drawColor(0xd9111a29);
                     center(c,"一時停止",h*.42f,30*dp,INK);
@@ -971,7 +985,7 @@ public final class MainActivity extends Activity {
             keysBottom=h-11*dp;
             stage.draw(c,w,h,margin,fieldTop,line,keysBottom,dp,t,chart,active,flash,
                 visualSpeed,effects,backgroundDim,mode==2,usingVideoFrame(),
-                keyCount,twoRows);
+                keyCount,twoRows,renderQuality.reduced());
             left(c,mode==2?"フリー演奏":songTitle(),margin+3*dp,24*dp,15*dp,INK);
             if(mode!=2 && song==3)
                 left(c,ImportedChartBuilder.NAMES[importedDifficulty],
@@ -1116,7 +1130,9 @@ public final class MainActivity extends Activity {
             if(mode==0){
                 for(int j=0;j<3;j++) if(songButtons[j].contains(x,y)){begin(j);return true;}
                 if(importButton.contains(x,y)){MainActivity.this.importOrReplay();return true;}
-                if(practice.contains(x,y)){clear(); mode=2; invalidate();}
+                if(practice.contains(x,y)){
+                    clear();resetPerformance();mode=2;invalidate();
+                }
                 else if(settingsButton.contains(x,y)){mode=5;invalidate();}
             } else if(mode==5){
                 if(fpsToggle.contains(x,y)){
