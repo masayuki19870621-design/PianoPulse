@@ -24,11 +24,36 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - name: Unit tests
         run: bash test.sh
-      - name: Assemble and sign debug APK
-        run: bash build.sh
-      - name: Upload APK
+      - name: Assemble and sign APK (persistent key when configured)
+        env:
+          KEYSTORE_B64: ${{ secrets.PIANOPULSE_KEYSTORE_B64 }}
+          PIANOPULSE_STOREPASS: ${{ secrets.PIANOPULSE_STOREPASS }}
+          PIANOPULSE_KEYPASS: ${{ secrets.PIANOPULSE_KEYPASS }}
+          PIANOPULSE_KEY_ALIAS: ${{ secrets.PIANOPULSE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          # Never store signing keys in Git or a downloadable build artifact.
+          if [[ -n "$KEYSTORE_B64" ]]; then
+            : "${PIANOPULSE_STOREPASS:?Missing signing storepass}"
+            : "${PIANOPULSE_KEYPASS:?Missing signing keypass}"
+            umask 077
+            export PIANOPULSE_KEYSTORE="$RUNNER_TEMP/pianopulse-signing.jks"
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$PIANOPULSE_KEYSTORE"
+            trap 'rm -f "$PIANOPULSE_KEYSTORE"' EXIT
+            echo 'Signing with persistent keystore (secret).'
+          elif [[ -n "$PIANOPULSE_STOREPASS" || -n "$PIANOPULSE_KEYPASS" ||
+                  -n "$PIANOPULSE_KEY_ALIAS" ]]; then
+            echo 'Signing secrets are incomplete.' >&2
+            exit 1
+          else
+            echo 'WARNING: temporary test signature; cannot upgrade old APKs with a different certificate.'
+          fi
+          bash build.sh
+      - name: Upload APK and signer fingerprint
         uses: actions/upload-artifact@v4
         with:
-          name: PianoPulse-v2.7.0-debug
-          path: build/PianoPulse-v2.7.0.apk
+          name: PianoPulse-v2.8.0-debug
+          path: |
+            build/PianoPulse-v2.8.0.apk
+            build/signing-info.txt
           if-no-files-found: error
