@@ -12,7 +12,7 @@ import java.util.List;
  * Android-independent so edit/save/load invariants are tested on the JVM.
  */
 final class EditableChart {
-    static final String HEADER="PPEDIT2";
+    static final String HEADER="PPEDIT2", HEADER_TWO="PPEDIT3";
     static final int MAX_NOTES=1500, MAX_DURATION_MS=5000;
     static final class Event {
         final int key, type, targetKey;
@@ -23,6 +23,7 @@ final class EditableChart {
         }
     }
     private final long songDurationMs;
+    private final int keys;
     private final ArrayList<Event> events=new ArrayList<>();
     private static final Comparator<Event> ORDER=new Comparator<Event>(){
         @Override public int compare(Event a,Event b){
@@ -31,13 +32,18 @@ final class EditableChart {
         }
     };
 
-    private EditableChart(long durationMs){
+    private EditableChart(long durationMs,int keyboardKeys){
         if(durationMs<100)throw new IllegalArgumentException("Invalid audio duration");
         songDurationMs=durationMs;
+        keys=PianoKeys.validate(keyboardKeys);
     }
     static EditableChart generated(List<Chart.DetectedPitch> detected,long durationMs,int difficulty){
-        EditableChart edit=new EditableChart(durationMs);
-        List<Chart.Note> notes=ImportedChartBuilder.build(detected,durationMs,difficulty);
+        return generated(detected,durationMs,difficulty,12);
+    }
+    static EditableChart generated(List<Chart.DetectedPitch> detected,long durationMs,
+                                   int difficulty,int keyboardKeys){
+        EditableChart edit=new EditableChart(durationMs,keyboardKeys);
+        List<Chart.Note> notes=ImportedChartBuilder.build(detected,durationMs,difficulty,keyboardKeys);
         for(Chart.Note note:notes){
             long start=note.at-Chart.LEAD, length=note.until-note.at;
             if(start<0 || start>=durationMs)continue;
@@ -46,12 +52,13 @@ final class EditableChart {
         return edit;
     }
     int count(){return events.size();}
+    int keyCount(){return keys;}
     Event get(int index){return events.get(index);}
     long duration(){return songDurationMs;}
     List<Event> snapshot(){return new ArrayList<>(events);}
     private void validate(Event event){
-        if(event==null || event.key<0 || event.key>=12 ||
-            event.targetKey<0 || event.targetKey>=12)
+        if(event==null || event.key<0 || event.key>=keys ||
+            event.targetKey<0 || event.targetKey>=keys)
             throw new IllegalArgumentException("鍵盤はC～Bの12音から選んでください。");
         if(event.atMs<0 || event.atMs>=songDurationMs)
             throw new IllegalArgumentException("タイミングは曲の範囲内に指定してください。");
@@ -90,7 +97,9 @@ final class EditableChart {
     }
     /** Versioned, plain-text local save; no song audio, paths or file metadata. */
     String encode(){
-        StringBuilder b=new StringBuilder(HEADER).append('\n').append(songDurationMs).append('\n');
+        StringBuilder b=new StringBuilder(keys==24?HEADER_TWO:HEADER).append('\n')
+            .append(songDurationMs).append('\n');
+        if(keys==24)b.append("24").append('\n');
         for(Event n:events)
             b.append(n.key).append(',').append(n.atMs).append(',')
                 .append(n.type).append(',').append(n.lengthMs).append(',')
@@ -98,19 +107,31 @@ final class EditableChart {
         return b.toString();
     }
     static EditableChart decode(String data,long expectedDurationMs){
+        return decode(data,expectedDurationMs,12);
+    }
+    static EditableChart decode(String data,long expectedDurationMs,int expectedKeys){
+        PianoKeys.validate(expectedKeys);
         if(data==null || data.length()>150000)
             throw new IllegalArgumentException("保存した譜面データが不正です。");
         String[] lines=data.split("\n");
-        if(lines.length<3 || !HEADER.equals(lines[0]))
+        if(lines.length<3 || !(HEADER.equals(lines[0]) || HEADER_TWO.equals(lines[0])))
             throw new IllegalArgumentException("対応していない譜面形式です。");
+        int keys=HEADER_TWO.equals(lines[0])?24:12;
+        if(keys!=expectedKeys)throw new IllegalArgumentException("鍵盤数が異なる譜面です。");
         long declared;
         try{declared=Long.parseLong(lines[1]);}
         catch(NumberFormatException e){throw new IllegalArgumentException("譜面の長さが不正です。");}
         if(declared!=expectedDurationMs)
             throw new IllegalArgumentException("別の曲の譜面です。");
-        EditableChart edit=new EditableChart(declared);
+        int start=2;
+        if(keys==24){
+            if(lines.length<4 || !"24".equals(lines[2]))
+                throw new IllegalArgumentException("24鍵の譜面形式が不正です。");
+            start=3;
+        }
+        EditableChart edit=new EditableChart(declared,keys);
         try{
-            for(int i=2;i<lines.length;i++){
+            for(int i=start;i<lines.length;i++){
                 String[] x=lines[i].split(",",-1);
                 if(x.length!=5)throw new IllegalArgumentException("不正なノーツ行です。");
                 edit.add(new Event(Integer.parseInt(x[0]),Long.parseLong(x[1]),
