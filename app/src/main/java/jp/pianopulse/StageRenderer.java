@@ -126,8 +126,16 @@ final class StageRenderer {
         float left=(w-farWidth)*.5f,right=w-left;
         path.reset();path.moveTo(left,top);path.lineTo(right,top);
         path.lineTo(w-margin,line);path.lineTo(margin,line);path.close();
-        // High-contrast notes over rich artwork without an opaque dark box.
-        solid(0x4d091826);c.drawPath(path,p);
+        // A controlled translucent lane retains contrast on both bright
+        // user videos and dark painted scenery, without blacking out art.
+        solid(0x69091826);c.drawPath(path,p);
+        // The approach band anchors the player's gaze to the actual
+        // judgment position, independently of the moving background.
+        solid(0x2845b2ad);
+        c.drawRect(margin,line-Math.max(3f*dp,(line-top)*.018f),
+            w-margin,line+Math.max(1.4f*dp,(line-top)*.004f),p);
+        solid(0x9ad9e9d8);
+        c.drawRect(margin,line-dp*.55f,w-margin,line+dp*.45f,p);
         // Quiet metallic side rails clarify perspective but do not compete
         // with white/black key boundaries.
         p.setStyle(Paint.Style.STROKE);
@@ -498,17 +506,11 @@ final class StageRenderer {
                 rect.set(x-size,y-size*.24f,x+size,y+size*.24f);
                 c.drawOval(rect,p);
                 p.setStyle(Paint.Style.FILL);
-                // A handful of different trajectories, almost imperceptible.
-                int count=effects>=3?7:effects==2?5:3;
-                for(int i=0;i<count;i++){
-                    double angle=(key*1.78+i*2.399);
-                    float dx=(float)Math.cos(angle)*kw*(.07f+.32f*VisualMotion.drift(key,i,remaining));
-                    float dy=(float)Math.sin(angle)*kw*.13f
-                        -kw*.23f*VisualMotion.easeOut(t);
-                    int alpha=(int)(fade*(i%2==0?135:75));
-                    solid(Color.argb(alpha,236,228,i%2==0?196:225));
-                    c.drawCircle(x+dx,y+dy,Math.max(.6f*dp,kw*.027f*(1-t)),p);
-                }
+                // Restrained contact sheen instead of particle fireworks.
+                // The touch location remains the sole visual focal point.
+                solid(Color.argb((int)(fade*90),236,235,216));
+                c.drawRoundRect(x-kw*.20f,y-dp*.55f,
+                    x+kw*.20f,y+dp*.55f,dp*.55f,dp*.55f,p);
             }
         }
     }
