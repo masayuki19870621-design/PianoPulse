@@ -1261,6 +1261,29 @@ public final class MainActivity extends Activity {
             if(soundtrack!=null && soundtrack.isPlaying())soundtrack.pause();
             invalidate();
         } else if(mode==2){clear();silence();invalidate();} }
+        /**
+         * Apply native time-stretch AFTER start(), otherwise some Android
+         * MediaPlayer implementations auto-start before the count-in.
+         */
+        void applyPracticeTempoAfterStart(MediaPlayer player){
+            if(!practiceMode||player==null||
+                    practiceTempoPercent==PracticeTempo.ORIGINAL)return;
+            try{
+                player.setPlaybackParams(new PlaybackParams().allowDefaults()
+                    .setSpeed(PracticeTempo.rate(practiceTempoPercent))
+                    .setPitch(1f));
+            }catch(RuntimeException failure){
+                // Fallback must change the clock correction too.
+                practiceTempoPercent=PracticeTempo.ORIGINAL;
+                Toast.makeText(MainActivity.this,
+                    "低速再生に非対応の端末です。原速で続行します。",
+                    Toast.LENGTH_LONG).show();
+            }
+        }
+        int scoredOffset(){
+            return practiceMode?PracticeTempo.mediaOffset(offset,
+                practiceTempoPercent):offset;
+        }
         void resume() {
             clear();start=SystemClock.uptimeMillis()-frozen;mode=1;
             if((song==3 || song==FlagshipSong.SONG_ID) && soundtrack!=null
@@ -1270,8 +1293,12 @@ public final class MainActivity extends Activity {
                     mediaSeeking=true;
                     soundtrack.setOnSeekCompleteListener(mp->{
                         if(mediaSeeking&&mode==1){
-                            try{mp.start();}
-                            catch(IllegalStateException ex){soundtrackFailed=true;}
+                            try{
+                                mp.start();
+                                applyPracticeTempoAfterStart(mp);
+                            }catch(IllegalStateException ex){
+                                soundtrackFailed=true;
+                            }
                             mediaSeeking=false;invalidate();
                         }
                     });
@@ -1308,7 +1335,9 @@ public final class MainActivity extends Activity {
                     soundtrackStarted && !soundtrackFailed){
                 long sampledAt=SystemClock.uptimeMillis();
                 long timeline=now();
-                return PlaybackTimeline.inputTime(timeline,event.getEventTime(),sampledAt);
+                float rate=practiceMode?PracticeTempo.rate(practiceTempoPercent):1f;
+                return PlaybackTimeline.inputTime(timeline,
+                    event.getEventTime(),sampledAt,rate);
             }
             return event.getEventTime()-start;
         }
@@ -1507,13 +1536,14 @@ public final class MainActivity extends Activity {
                         try{
                             soundtrack.start();
                             soundtrackStarted=true;
+                            applyPracticeTempoAfterStart(soundtrack);
                             t=now();
                         }catch(Exception error){
                             soundtrackFailed=true;videoFrameReady=false;
                         }
                     }
                     int judgedBefore=chart.perfect+chart.great+chart.good;
-                    int missedNow=chart.advance(t-offset);
+                    int missedNow=chart.advance(t-scoredOffset());
                     if(missedNow>0){
                         feedback=4;feedbackAt=t;
                         feedbackScoredType=chart.latestScoredType;
@@ -1521,7 +1551,7 @@ public final class MainActivity extends Activity {
                         feedback=chart.latestVerdict;feedbackAt=t;
                         feedbackScoredType=chart.latestScoredType;
                     }
-                    if(t>=chart.end+Math.max(0,offset)){
+                    if(t>=chart.end+Math.max(0,scoredOffset())){
                         finish();c.restore();return;
                     }
                     long scheduled=Chart.LEAD+nextBeat*(long)chart.beat;
@@ -1950,9 +1980,12 @@ public final class MainActivity extends Activity {
                 song==3?ImportedChartBuilder.NAMES[importedDifficulty]:
                 song==FlagshipSong.SONG_ID?
                     (practiceMode?"小節練習 "+(practiceStartBar+1)+"〜"+
-                        practiceEndBar+(practiceLoop?"  LOOP":"")+"  /  ":
+                        practiceEndBar+(practiceLoop?"  LOOP":"")+"  /  "+
+                        practiceTempoPercent+"%  /  ":
                         ImportedChartBuilder.NAMES[flagshipDifficulty]+"  /  ")+
-                        "88 BPM":
+                        (practiceMode?PracticeTempo.effectiveBpm(
+                            FlagshipSong.BPM,practiceTempoPercent):
+                            FlagshipSong.BPM)+" BPM":
                     Chart.LEVELS[song];
             hud.draw(c,w,h,dp,margin,fieldTop,t,chart,
                 mode==2?"Free Play":songTitle(),level,pauseButton,mode==2,keyCount);
@@ -2075,7 +2108,7 @@ public final class MainActivity extends Activity {
             flash[k]=event.getEventTime()+VisualMotion.HIT_MS;
             if(mode==1){
                 long t=inputTime(event);
-                int hit=chart.press(id,k,t-offset);
+                int hit=chart.press(id,k,t-scoredOffset());
                 if(hit>0){
                     feedback=hit;feedbackAt=now();
                     feedbackScoredType=hit==5?Chart.Note.TAP:
@@ -2099,7 +2132,7 @@ public final class MainActivity extends Activity {
                 held.put(id,next);
                 if(next>=0)active[next]++;
                 boolean arrived=false;
-                if(mode==1)arrived=chart.moveWithArrival(id,next,t-offset);
+                if(mode==1)arrived=chart.moveWithArrival(id,next,t-scoredOffset());
                 // No unrelated piano notes while a player traces the SLIDE.
                 // A verified slide destination sounds once; freeplay remains
                 // continuous as the finger moves.
@@ -2115,7 +2148,7 @@ public final class MainActivity extends Activity {
             if(position<0)return;
             int old=held.get(id,-1);
             if(mode==1){
-                int verdict=chart.release(id,inputTime(event)-offset);
+                int verdict=chart.release(id,inputTime(event)-scoredOffset());
                 if(verdict>0){
                     feedback=verdict;feedbackAt=now();
                     feedbackScoredType=chart.latestScoredType;
