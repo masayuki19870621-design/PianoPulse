@@ -1,20 +1,27 @@
 package jp.pianopulse;
 
 public final class ImportedPerformanceMixTest {
-    static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
+    static void check(boolean yes,String why){if(!yes)throw new AssertionError(why);}
     public static void main(String[] args){
-        check(ImportedPerformanceMix.mediaGain(100,false,0)==1f,"legacy import gain");
-        float base=ImportedPerformanceMix.mediaGain(100,true,-1);
-        check(base>.60f&&base<.67f,"backing remains");
-        float hit=ImportedPerformanceMix.mediaGain(100,true,0);
-        float mid=ImportedPerformanceMix.mediaGain(100,true,260);
-        float end=ImportedPerformanceMix.mediaGain(100,true,441);
-        check(hit<mid&&mid<end&&Math.abs(end-base)<.001f,"recover smoothly");
-        check(ImportedPerformanceMix.mediaGain(0,true,0)==0,"mute");
-        check(ImportedPerformanceMix.pianoVelocity(1,true,false)>
-            ImportedPerformanceMix.pianoVelocity(0,true,false),"valid hit is foreground");
-        check(ImportedPerformanceMix.pianoVelocity(0,false,true)==.23f,"legacy rhythm");
-        check(ImportedPerformanceMix.pianoVelocity(0,false,false)==.86f,"legacy play");
-        System.out.println("PASS: imported audio performance mix");
+        for(int percent:new int[]{0,25,50,70,100}){
+            float expected=AudioBalance.mediaGain(percent,false);
+            check(ImportedPerformanceMix.mediaGain(percent,true,0)==expected,
+                "successful notes must NOT duck the media");
+            check(ImportedPerformanceMix.mediaGain(percent,true,380)==expected,
+                "song volume is constant between notes");
+            check(ImportedPerformanceMix.mediaGain(percent,false,-1)==expected,
+                "turning mode off preserves user selected media level");
+        }
+        check(ImportedPerformanceMix.mediaGain(100,true,0)==1f,
+            "full media volume restored to 100%");
+        check(ImportedPerformanceMix.pianoVelocity(1,true,false)==.73f,
+            "correct piano note no longer overpowers import");
+        check(ImportedPerformanceMix.pianoVelocity(0,true,false)==.20f,
+            "wrong keys are quiet in performance mode");
+        check(ImportedPerformanceMix.pianoVelocity(0,false,true)==.23f,
+            "old rhythm mode remains unchanged");
+        check(ImportedPerformanceMix.pianoVelocity(0,false,false)==.86f,
+            "free playing remains unchanged");
+        System.out.println("PASS: 100% imported media, no ducking, piano balance");
     }
 }

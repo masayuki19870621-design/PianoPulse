@@ -37,7 +37,7 @@ final class MelodyOnlyFilter {
         Collections.sort(upper);
         boolean upperVoice=upper.size()>=Math.max(5,notes.size()/4);
         int floor=upperVoice?Math.max(62,
-            Math.min(70,upper.get(upper.size()/2)-11)):55;
+            Math.min(70,upper.get(upper.size()/2)-10)):55;
         ArrayList<Chart.DetectedPitch> result=new ArrayList<>();
         for(int i=0;i<notes.size();){
             int j=i+1;

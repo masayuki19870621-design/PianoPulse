@@ -38,6 +38,8 @@ javac --release 8 -encoding UTF-8 -d "$OUT" \
   app/src/main/java/jp/pianopulse/TimelineMath.java \
   app/src/main/java/jp/pianopulse/AudioEventExtractor.java \
   app/src/main/java/jp/pianopulse/PianoMelodyExtractor.java \
+  app/src/main/java/jp/pianopulse/MelodyOnlyFilter.java \
+  app/src/main/java/jp/pianopulse/SourceLoudness.java \
   app/src/main/java/jp/pianopulse/HarmonicPitchGuard.java \
   app/src/main/java/jp/pianopulse/SampleLoadTracker.java \
   tests/ChartTest.java tests/StageSettingsTest.java tests/GestureTest.java \
@@ -45,7 +47,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT" \
   tests/EditableChartTest.java tests/TimelineEditorTest.java tests/TwoOctaveTest.java \
   tests/KeyboardViewportTest.java tests/AudioRobustnessTest.java tests/VisualMotionTest.java tests/ArtPackValidatorTest.java tests/FrameTimingStatsTest.java tests/VisualQualityTest.java tests/TabletLayoutTest.java tests/ResultPresentationTest.java tests/RhythmMotionTest.java tests/BackupCodecTest.java tests/AudioCalibrationTest.java tests/HudMetricsTest.java tests/PlayfieldDesignTest.java tests/PlayHudLayoutTest.java tests/PlayfieldScaleTest.java \
   tests/SampleLoadTrackerTest.java tests/MusicalChartQualityTest.java \
-  tests/MediaImportPolicyTest.java tests/ImportCancellationTest.java tests/MelodyLeadSelectorTest.java tests/DifficultyLadderTest.java tests/PianoMelodyExtractorTest.java \
+  tests/MediaImportPolicyTest.java tests/ImportCancellationTest.java tests/MelodyLeadSelectorTest.java tests/DifficultyLadderTest.java tests/PianoMelodyExtractorTest.java tests/MelodyOnlyFilterTest.java tests/SourceLoudnessTest.java \
   tests/FlagshipSongTest.java tests/PerformanceGoalsTest.java \
   tests/PracticeRangeTest.java tests/PracticeTempoTest.java \
   tests/AudioBalanceTest.java tests/ImportedPerformanceMixTest.java tests/PerformanceFeedbackTest.java
@@ -55,6 +57,8 @@ java -cp "$OUT" jp.pianopulse.GestureTest
 java -cp "$OUT" jp.pianopulse.PlaybackTimelineTest
 java -cp "$OUT" jp.pianopulse.ImportedAnalysisTest
 java -cp "$OUT" jp.pianopulse.PianoMelodyExtractorTest
+java -cp "$OUT" jp.pianopulse.MelodyOnlyFilterTest
+java -cp "$OUT" jp.pianopulse.SourceLoudnessTest
 java -cp "$OUT" jp.pianopulse.EditableChartTest
 java -cp "$OUT" jp.pianopulse.TimelineEditorTest
 java -cp "$OUT" jp.pianopulse.TwoOctaveTest

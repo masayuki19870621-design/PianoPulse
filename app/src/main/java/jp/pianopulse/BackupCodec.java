@@ -32,7 +32,9 @@ final class BackupCodec {
     private static final String[] CONFIG={
         "offset","visualSpeed","noteSize","pianoHeight","effects",
         "backgroundDim","videoBackground","keyboardKeys","stackedKeyboard",
-        "showFps","autoQuality"};
+        "showFps","autoQuality","importedMelodyOnly","importedAutoVolume",
+        "importedPerformanceMode","rhythmSoundMode","pianoPercent",
+        "backingPercent"};
     private BackupCodec(){}
     private static boolean isConfiguration(String key){
         for(String config:CONFIG)if(config.equals(key))return true;
@@ -76,7 +78,11 @@ final class BackupCodec {
                 throw new IOException("編集譜面の検証に失敗しました: "+key,error);
             }
         }else if(key.equals("videoBackground")||key.equals("stackedKeyboard")||
-                 key.equals("showFps")||key.equals("autoQuality")){
+                 key.equals("showFps")||key.equals("autoQuality")||
+                 key.equals("importedMelodyOnly")||
+                 key.equals("importedAutoVolume")||
+                 key.equals("importedPerformanceMode")||
+                 key.equals("rhythmSoundMode")){
             if(!(value instanceof Boolean))throw new IOException("真偽値が不正です");
         }else{
             if(!(value instanceof Integer))throw new IOException("数値が不正です");
