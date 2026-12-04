@@ -65,6 +65,29 @@ public final class GenerateNoteTextures {
             g.setPaint(rgb(0xe8d7a8,105));
             g.fill(new RoundRectangle2D.Float(x,40,1.4f,14,1,1));
         }
+        // Dedicated etched geometry, embedded into the newly rendered PNG.
+        // Keep it inside the bright core so it remains legible on video.
+        if(name.equals("note_slide.png")){
+            g.setStroke(new BasicStroke(3f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+            g.setPaint(rgb(0x304658,180));
+            Path2D.Float arrow=new Path2D.Float();
+            arrow.moveTo(112,43);arrow.lineTo(128,48);
+            arrow.lineTo(112,53);
+            g.draw(arrow);
+            g.setPaint(rgb(0xfff9e6,235));
+            g.draw(new Line2D.Float(133,48,151,48));
+            g.draw(new Line2D.Float(144,42,151,48));
+            g.draw(new Line2D.Float(144,54,151,48));
+        }else if(name.equals("note_hold.png")){
+            g.setPaint(rgb(0x345e62,175));
+            g.fill(new RoundRectangle2D.Float(112,40,4,16,2,2));
+            g.fill(new RoundRectangle2D.Float(121,40,4,16,2,2));
+            g.setPaint(rgb(0xfff7e7,190));
+            g.fill(new RoundRectangle2D.Float(129,42,21,3,1,1));
+        }else if(name.equals("note_tap.png")){
+            g.setPaint(rgb(0xfbf6e9,125));
+            g.fill(new Ellipse2D.Float(122,43,11,11));
+        }
         g.dispose();
         save(name,im);
     }
@@ -87,6 +110,23 @@ public final class GenerateNoteTextures {
         g.fill(new RoundRectangle2D.Float(31,0,1.6f,h,1,1));
         g.setPaint(rgb(edge,79));
         g.fill(new RoundRectangle2D.Float(82,0,1.3f,h,1,1));
+        if(name.equals("ribbon_slide.png")){
+            // Repeating, low-contrast directional chevrons in the actual
+            // texture: visible when a diagonal ribbon is rotated on canvas.
+            g.setStroke(new BasicStroke(2.3f,BasicStroke.CAP_ROUND,
+                BasicStroke.JOIN_ROUND));
+            g.setPaint(rgb(0xfff8e9,126));
+            for(int y=32;y<h-20;y+=48){
+                Path2D.Float direction=new Path2D.Float();
+                direction.moveTo(39,y);direction.lineTo(48,y+11);
+                direction.lineTo(57,y);
+                g.draw(direction);
+            }
+        }else{
+            g.setPaint(rgb(0xf8f2dd,93));
+            for(int y=20;y<h-20;y+=38)
+                g.fill(new RoundRectangle2D.Float(45,y,6,14,3,3));
+        }
         g.dispose();
         save(name,im);
     }

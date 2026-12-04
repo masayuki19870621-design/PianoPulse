@@ -30,6 +30,12 @@ public final class GeneratedAssetTest {
         check(min==0,name+" has no fully transparent space");
         check(max>0,name+" is empty");
     }
+    private static void markerContrast(BufferedImage im,String name,
+                                       int x,int y,int backgroundX,int backgroundY){
+        int foreground=im.getRGB(x,y),background=im.getRGB(backgroundX,backgroundY);
+        check(foreground!=background,name+" direction marker is missing");
+        check(((foreground>>>24)&255)>100,name+" direction marker is too faint");
+    }
     public static void main(String[] args)throws Exception{
         if(args.length!=1)throw new IllegalArgumentException("Pass assets path");
         File dir=new File(args[0]);
@@ -45,6 +51,12 @@ public final class GeneratedAssetTest {
         transparent(read(dir,"key_white.png",120,350),"white key");
         transparent(read(dir,"key_black.png",100,350),"black key");
         transparent(read(dir,"hit_sheen.png",256,256),"hit sheen");
+        markerContrast(read(dir,"note_slide.png",256,96),"SLIDE head",
+            151,48,170,48);
+        markerContrast(read(dir,"note_hold.png",256,96),"HOLD head",
+            113,46,106,46);
+        markerContrast(read(dir,"ribbon_slide.png",96,320),"SLIDE ribbon",
+            48,43,48,69);
         transparent(read(dir,"hud_corner.png",280,140),"HUD floral corner");
         transparent(read(dir,"hud_divider.png",640,40),"HUD progress divider");
         transparent(read(dir,"hud_pause.png",120,120),"HUD pause medallion");
