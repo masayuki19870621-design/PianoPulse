@@ -1842,8 +1842,8 @@ public final class MainActivity extends Activity {
             button(c,secondary,x,buttonY+buttonH+8*dp,bw,buttonH,
                 "曲選択へ戻る",false);
             if(song==FlagshipSong.SONG_ID){
-                button(c,practiceResultButton,x,h*.681f,bw*.48f,27*dp,
-                    "小節練習",false);
+                button(c,practiceResultButton,x+bw*.57f,h*.188f,bw*.43f,
+                    Math.min(29*dp,h*.042f),"小節練習",false);
             }
         }
 

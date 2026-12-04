@@ -106,3 +106,12 @@ Each functional change has a specific Git commit, unit-test assertion, and CI ru
 - Code audit and plan: documented.
 - P0-A: chart arrangement code and JVM regression tests implemented for v2.17.0. Playtest evidence pending.
 - P0-B/P1/P2, polished original song, physical tablet audio/graphics playtest: **not yet implemented or validated**.
+
+## G4 — v2.20.0 (authored chart polish and fair section rehearsal)
+
+- **Changed:** EASY note selection was fixed density. It now breathes in intro/outro and uses more of the already-authored melody in the climax; HARD replaces two adjacent-note pairs with physically short slides (no generated pitches or doubled destination notes).
+- **Fixed:** `Chart.cancelAll()` previously scored actively pressed HOLD/SLIDE notes as MISS on pause. `checkpointForPause()` rewinds before the active gesture, resets the affected judgments, and `MediaPlayer.seekTo` realigns the soundtrack on resume.
+- **Added:** `PracticeRange` validates arbitrary starting bar (1–16) and duration (1–4 bars), filters authored chart to only that range, and reports the worst missed bar from regular sessions. Practice may loop; its result and attempts are never written into regular best/FC/AP.
+- **Added:** last-attempt score comparison in result, persistent miss-bar hint for each flagship difficulty/key count, quiet 5-PERFECT streak underline.
+- **Test evidence:** JVM tests cover authored notes, slide duration/count and reachability, both 12/24 keys, no MISS on pausing active gestures, isolated practice charts/miss histograms, prior vs best score text, all other legacy suites.
+- **Pending:** Real 11-inch speaker/headphone touch-to-audio delay, dynamic range balancing, true musical pleasure rating, on-device sectional seek timing, adjustable speed with time stretching, non-flagship practice.
