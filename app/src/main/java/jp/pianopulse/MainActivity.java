@@ -233,8 +233,10 @@ public final class MainActivity extends Activity {
                 // Validate actual Android decodability, not only PNG headers.
                 try(ZipFile zip=new ZipFile(pending)){
                     for(String name:new String[]{ArtPackValidator.SCENE,
-                            ArtPackValidator.FOG,ArtPackValidator.FOREGROUND}){
+                            ArtPackValidator.WATER,ArtPackValidator.FOG,
+                            ArtPackValidator.FOREGROUND}){
                         ZipEntry entry=zip.getEntry(name);
+                        if(entry==null)continue; // optional water layer
                         BitmapFactory.Options opts=new BitmapFactory.Options();
                         opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
                         opts.inSampleSize=4;opts.inScaled=false;
@@ -263,7 +265,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(()->{
                     game.stage.reloadBackdrop(this);
                     game.invalidate();
-                    Toast.makeText(this,"高画質レイヤーを適用しました ("+
+                    Toast.makeText(this,"4層アートパックを適用しました ("+
                         info.width+"×"+info.height+")",
                         Toast.LENGTH_LONG).show();
                 });
