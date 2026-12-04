@@ -9,7 +9,7 @@ import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 
 /**
  * オフライン音程推定: Androidの音声デコーダ + 短時間FFT。
@@ -175,16 +175,17 @@ final class AudioPitchAnalyzer {
         }
     }
     static Result analyze(File file) throws Exception {
-        return analyze(file,null);
+        return analyze(file,null,null);
     }
     interface Progress { void update(String stage); }
     private static void report(Progress progress,String stage){if(progress!=null)progress.update(stage);}
-    private static void checkStop(long deadline){
-        if(Thread.currentThread().isInterrupted())throw new CancellationException("取り込みをキャンセルしました。");
-        if(System.nanoTime()>deadline)throw new IllegalStateException("音声デコードが停止しました。短いファイルをお試しください。");
-    }
     static Result analyze(File file,Progress progress) throws Exception {
+        return analyze(file,progress,null);
+    }
+    static Result analyze(File file,Progress progress,
+                          BooleanSupplier cancelled) throws Exception {
         long deadline=System.nanoTime()+MediaImportPolicy.MAX_DECODE_NS;
+        ImportCancellation.check(cancelled,deadline);
         MediaExtractor extractor=new MediaExtractor();
         MediaCodec codec=null;
         try {
@@ -221,7 +222,7 @@ final class AudioPitchAnalyzer {
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
             int idle=0;
             while(!outputEnd) {
-                checkStop(deadline);
+                ImportCancellation.check(cancelled,deadline);
                 if(!inputEnd) {
                     int idx=codec.dequeueInputBuffer(10000);
                     if(idx>=0) {
@@ -267,6 +268,7 @@ final class AudioPitchAnalyzer {
                                     else mixed+=buffer.getShort()/32768f;
                                 }
                                 if((frameCount++ % stride)==0)analysis.push(mixed/channels);
+                                if((frameCount&4095L)==0L)ImportCancellation.check(cancelled,deadline);
                             }
                             received+=info.size;
                         }
@@ -280,7 +282,9 @@ final class AudioPitchAnalyzer {
             long decodedMs=Math.max(1000,(long)(frameCount*1000.0/rate));
             if(durationMs<=0 || durationMs>decodedMs+2000)durationMs=decodedMs;
             report(progress,"音階・リズムを解析しています…");
+            ImportCancellation.check(cancelled,deadline);
             Result result=analysis.finish(durationMs);
+            ImportCancellation.check(cancelled,deadline);
             report(progress,"譜面を準備しています…");
             return result;
         } finally {

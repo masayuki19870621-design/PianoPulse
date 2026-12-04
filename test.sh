@@ -27,6 +27,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT" \
   app/src/main/java/jp/pianopulse/PlayfieldScale.java \
   app/src/main/java/jp/pianopulse/PlaybackTimeline.java \
   app/src/main/java/jp/pianopulse/MediaImportPolicy.java \
+  app/src/main/java/jp/pianopulse/ImportCancellation.java \
   app/src/main/java/jp/pianopulse/AudioCalibration.java \
   app/src/main/java/jp/pianopulse/ImportedChartBuilder.java \
   app/src/main/java/jp/pianopulse/EditableChart.java \
@@ -41,7 +42,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT" \
   tests/EditableChartTest.java tests/TimelineEditorTest.java tests/TwoOctaveTest.java \
   tests/KeyboardViewportTest.java tests/AudioRobustnessTest.java tests/VisualMotionTest.java tests/ArtPackValidatorTest.java tests/FrameTimingStatsTest.java tests/VisualQualityTest.java tests/TabletLayoutTest.java tests/ResultPresentationTest.java tests/RhythmMotionTest.java tests/BackupCodecTest.java tests/AudioCalibrationTest.java tests/HudMetricsTest.java tests/PlayfieldDesignTest.java tests/PlayHudLayoutTest.java tests/PlayfieldScaleTest.java \
   tests/SampleLoadTrackerTest.java tests/MusicalChartQualityTest.java \
-  tests/MediaImportPolicyTest.java \
+  tests/MediaImportPolicyTest.java tests/ImportCancellationTest.java \
   tests/FlagshipSongTest.java tests/PerformanceGoalsTest.java \
   tests/PracticeRangeTest.java tests/PracticeTempoTest.java \
   tests/AudioBalanceTest.java tests/PerformanceFeedbackTest.java
@@ -78,3 +79,4 @@ java -cp "$OUT" jp.pianopulse.PracticeRangeTest
 java -cp "$OUT" jp.pianopulse.PracticeTempoTest
 
 java -cp "$OUT" jp.pianopulse.MediaImportPolicyTest
+java -cp "$OUT" jp.pianopulse.ImportCancellationTest

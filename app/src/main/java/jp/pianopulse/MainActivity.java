@@ -39,7 +39,7 @@ public final class MainActivity extends Activity {
     private static final int PICK_MEDIA=301, PICK_BACKGROUND=302, PICK_LAYER_PACK=303,
         EXPORT_BACKUP=304, IMPORT_BACKUP=305;
     private final ExecutorService importWorker=Executors.newSingleThreadExecutor();
-    private volatile boolean importCancelled;
+    private volatile long importSession;
     private File importedFile;
     private String importedTitle="取り込んだ曲";
     private java.util.List<Chart.DetectedPitch> importedPitches;
@@ -383,9 +383,10 @@ public final class MainActivity extends Activity {
         String label=fileLabel(uri);
         ProgressDialog dialog=new ProgressDialog(this);
         dialog.setIndeterminate(true);
-        importCancelled=false;
+        // A fresh session invalidates every queued or cancelled older import.
+        final long session=++importSession;
         dialog.setCancelable(false);
-        dialog.setButton(ProgressDialog.BUTTON_NEGATIVE,"キャンセル",(d,w)->{importCancelled=true;});
+        dialog.setButton(ProgressDialog.BUTTON_NEGATIVE,"キャンセル",(d,w)->{importSession++;});
         dialog.setMessage("ファイルを読み込んでいます…");
         dialog.show();
         importWorker.execute(()->{
@@ -417,15 +418,15 @@ public final class MainActivity extends Activity {
                         length+=n;
                         String sizeError=MediaImportPolicy.checkSize(length);
                         if(sizeError!=null)throw new IOException(sizeError);
-                        if(importCancelled)throw new java.util.concurrent.CancellationException();
+                        if(session!=importSession)throw new java.util.concurrent.CancellationException();
                         out.write(buffer,0,n);
                         digest.update(buffer,0,n);
                     }
                 }
-                if(importCancelled)throw new java.util.concurrent.CancellationException();
+                if(session!=importSession)throw new java.util.concurrent.CancellationException();
                 final MediaTrackProbe.Result inspected=MediaTrackProbe.inspect(staged);
                 runOnUiThread(()->{
-                    if(!importCancelled&&dialog.isShowing())
+                    if(session==importSession&&dialog.isShowing())
                         dialog.setMessage("音声トラック確認済み（"+
                             inspected.audioMime+"）\n音声を解析しています…");
                 });
@@ -433,14 +434,15 @@ public final class MainActivity extends Activity {
                 for(byte b:digest.digest())
                     hash.append(String.format(Locale.US,"%02x",b&0xff));
                 final String mediaHash=hash.toString();
-                if(importCancelled)throw new java.util.concurrent.CancellationException();
+                if(session!=importSession)throw new java.util.concurrent.CancellationException();
                 AudioPitchAnalyzer.Result analyzed=AudioPitchAnalyzer.analyze(staged,
-                    stage->runOnUiThread(()->{if(!importCancelled&&dialog.isShowing())dialog.setMessage(stage);}));
-                if(importCancelled)throw new java.util.concurrent.CancellationException();
+                    stage->runOnUiThread(()->{if(session==importSession&&dialog.isShowing())dialog.setMessage(stage);}),
+                    ()->session!=importSession);
+                if(session!=importSession)throw new java.util.concurrent.CancellationException();
                 final File ready=staged;
                 runOnUiThread(()->{
                     dialog.dismiss();
-                    if(importCancelled){ready.delete();return;}
+                    if(session!=importSession){ready.delete();return;}
                     closeSoundtrack();
                     if(importedFile!=null && !importedFile.equals(ready))importedFile.delete();
                     importedFile=ready;
@@ -455,7 +457,7 @@ public final class MainActivity extends Activity {
                 });
             } catch(Exception error) {
                 if(staged!=null)staged.delete();
-                final boolean cancelled=importCancelled || error instanceof java.util.concurrent.CancellationException;
+                final boolean cancelled=session!=importSession || error instanceof java.util.concurrent.CancellationException;
                 final String message=MediaImportPolicy.explain(error);
                 runOnUiThread(()->{
                     dialog.dismiss();
