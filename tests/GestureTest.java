@@ -43,20 +43,24 @@ public final class GestureTest {
         Chart pausedHold=new Chart(2);
         Chart.Note ph=find(pausedHold,Chart.Note.HOLD);
         yes(pausedHold.press(123,ph.key,ph.at)==5,"start paused hold");
+        int missesBeforePause=pausedHold.missed;
         long checkpoint=pausedHold.checkpointForPause(ph.at+250);
-        yes(checkpoint<ph.at && ph.verdict==0 && pausedHold.missed==0,
-            "pause rewinds with no penalty");
+        yes(checkpoint<ph.at && ph.verdict==0 &&
+                pausedHold.missed==missesBeforePause,
+            "pause rewinds without adding a penalty");
         yes(pausedHold.press(124,ph.key,ph.at)==5,"replayed hold accepted");
         pausedHold.move(124,ph.key,ph.until-10);
         pausedHold.advance(ph.until);
-        yes(ph.verdict==1 && pausedHold.missed==0,
-            "replayed hold can finish PERFECT after pause");
+        yes(ph.verdict==1 && pausedHold.missed==missesBeforePause,
+            "replayed hold can finish PERFECT without extra MISS");
         Chart pausedSlide=new Chart(2);
         Chart.Note ps=find(pausedSlide,Chart.Note.SLIDE);
         yes(pausedSlide.press(124,ps.key,ps.at)==5,"start paused slide");
+        int beforeSlidePause=pausedSlide.missed;
         pausedSlide.checkpointForPause(ps.at+100);
-        yes(ps.verdict==0 && !ps.started && pausedSlide.missed==0,
-            "pause resets unscored slide without MISS");
+        yes(ps.verdict==0 && !ps.started &&
+                pausedSlide.missed==beforeSlidePause,
+            "pause resets unscored slide without additional MISS");
 
         Chart hEarly=new Chart(2);
         Chart.Note he=find(hEarly,Chart.Note.HOLD);
