@@ -1640,10 +1640,10 @@ public final class MainActivity extends Activity {
                     int judgedBefore=chart.perfect+chart.great+chart.good;
                     int missedNow=chart.advance(t-scoredOffset());
                     if(missedNow>0){
-                        feedback=4;feedbackAt=t;
+                        feedback=4;feedbackAt=SystemClock.uptimeMillis();
                         feedbackScoredType=chart.latestScoredType;
                     }else if(chart.perfect+chart.great+chart.good>judgedBefore){
-                        feedback=chart.latestVerdict;feedbackAt=t;
+                        feedback=chart.latestVerdict;feedbackAt=SystemClock.uptimeMillis();
                         feedbackScoredType=chart.latestScoredType;
                     }
                     if(t>=chart.end+Math.max(0,scoredOffset())){
@@ -2093,9 +2093,10 @@ public final class MainActivity extends Activity {
                     fieldTop+(line-fieldTop)*.46f,22*dp,INK);
             int feedbackDuration=PerformanceFeedback.durationMs(
                 feedback,feedbackScoredType);
-            if(mode!=2 && feedback>0 && t-feedbackAt<feedbackDuration){
+            long feedbackAge=SystemClock.uptimeMillis()-feedbackAt;
+            if(mode!=2 && feedback>0 && feedbackAge<feedbackDuration){
                 float phase=VisualMotion.clamp(
-                    (t-feedbackAt)/(float)feedbackDuration);
+                    feedbackAge/(float)feedbackDuration);
                 float lift=VisualMotion.easeOut(phase)*11*dp;
                 int base=feedback==4?0xffff979d:
                     feedback==1?0xffe8dbc2:
@@ -2209,7 +2210,7 @@ public final class MainActivity extends Activity {
                 long t=inputTime(event);
                 int hit=chart.press(id,k,t-scoredOffset());
                 if(hit>0){
-                    feedback=hit;feedbackAt=now();
+                    feedback=hit;feedbackAt=event.getEventTime();
                     feedbackScoredType=hit==5?Chart.Note.TAP:
                         chart.latestScoredType;
                 }
@@ -2249,7 +2250,7 @@ public final class MainActivity extends Activity {
             if(mode==1){
                 int verdict=chart.release(id,inputTime(event)-scoredOffset());
                 if(verdict>0){
-                    feedback=verdict;feedbackAt=now();
+                    feedback=verdict;feedbackAt=event.getEventTime();
                     feedbackScoredType=chart.latestScoredType;
                 }
             }
