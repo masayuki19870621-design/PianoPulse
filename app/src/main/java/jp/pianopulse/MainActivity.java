@@ -52,6 +52,7 @@ public final class MainActivity extends Activity {
     private TextureView videoTexture;
     private int videoWidth,videoHeight;
     private PulseView game;
+    private FlagshipSong flagshipSong;
 
     private boolean containsVideo(File file) {
         MediaExtractor extractor=new MediaExtractor();
@@ -637,6 +638,119 @@ public final class MainActivity extends Activity {
                 }).setNegativeButton("キャンセル",null).show();
     }
 
+
+    /** An original piece with a hand-authored score and separate recorded bed. */
+    private boolean ensureFlagshipSong(){
+        if(flagshipSong!=null)return true;
+        try(InputStream input=getAssets().open(FlagshipSong.ASSET)){
+            flagshipSong=FlagshipSong.load(input);
+            return true;
+        }catch(Exception error){
+            Toast.makeText(this,"オリジナル曲の譜面を開けません: "+
+                error.getMessage(),Toast.LENGTH_LONG).show();
+            return false;
+        }
+    }
+
+    private void chooseFlagshipDifficulty(){
+        if(!ensureFlagshipSong())return;
+        LinearLayout content=new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(difficultyDp(16),difficultyDp(12),
+            difficultyDp(16),difficultyDp(10));
+        TextView hint=new TextView(this);
+        hint.setText("月湖の余韻  /  88 BPM\n"+
+            "静かな導入から、水面に光が満ちていくオリジナル曲。\n"+
+            "録音ピアノによる伴奏に合わせてメロディーを演奏します。");
+        hint.setTextSize(14);
+        hint.setTextColor(0xffe6e8e3);
+        hint.setLineSpacing(difficultyDp(4),1);
+        content.addView(hint);
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        final AlertDialog dialog=new AlertDialog.Builder(this)
+            .setTitle("看板曲の難易度を選ぶ")
+            .setView(content).setNegativeButton("閉じる",null).create();
+        final String[] levels={"EASY\n旋律をゆっくり",
+            "NORMAL\n原曲のフレーズ","HARD\n装飾音・和音"};
+        final int[] accents={0xff82cbc2,0xffdfc48a,0xffae9dd3};
+        for(int i=0;i<3;i++){
+            final int selected=i;
+            Button button=new Button(this);
+            button.setAllCaps(false);
+            button.setText(levels[i]);
+            button.setContentDescription(ImportedChartBuilder.NAMES[i]+
+                "を選んで月湖の余韻を演奏");
+            button.setTextSize(15);
+            button.setTextColor(0xfff4f2eb);
+            button.setGravity(Gravity.CENTER);
+            GradientDrawable surface=new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff273f51,0xff182b3c});
+            surface.setCornerRadius(difficultyDp(13));
+            surface.setStroke(difficultyDp(i==1?3:2),accents[i]);
+            button.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x44ffffff),surface,null));
+            button.setOnClickListener(v->{
+                dialog.dismiss();
+                if(game!=null){
+                    game.flagshipDifficulty=selected;
+                    game.begin(FlagshipSong.SONG_ID);
+                }
+            });
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
+                0,difficultyDp(104),1f);
+            lp.setMargins(difficultyDp(4),difficultyDp(16),
+                difficultyDp(4),difficultyDp(2));
+            row.addView(button,lp);
+        }
+        content.addView(row);
+        dialog.show();
+        if(dialog.getWindow()!=null){
+            int width=getResources().getDisplayMetrics().widthPixels;
+            dialog.getWindow().setLayout(
+                Math.min((int)(width*.90f),difficultyDp(890)),
+                WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    /** Android MediaPlayer plays the author's original licensed-piano backing. */
+    private boolean prepareFlagshipSoundtrack(){
+        closeSoundtrack();
+        try(AssetFileDescriptor fd=getAssets().openFd(FlagshipSong.SOUNDTRACK)){
+            soundtrack=new MediaPlayer();
+            soundtrack.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            soundtrack.setDataSource(fd.getFileDescriptor(),
+                fd.getStartOffset(),fd.getLength());
+            soundtrack.setVolume(.76f,.76f);
+            soundtrack.setOnCompletionListener(mp->{
+                soundtrackCompleted=true;
+                completionUptime=SystemClock.uptimeMillis();
+                completionChartTime=Chart.LEAD+Math.max(mp.getDuration(),
+                    mp.getCurrentPosition());
+                if(game!=null)game.invalidate();
+            });
+            soundtrack.setOnErrorListener((mp,what,extra)->{
+                soundtrackFailed=true;
+                Toast.makeText(this,
+                    "専用伴奏の再生に失敗しました。演奏音のみで続行します。",
+                    Toast.LENGTH_LONG).show();
+                return true;
+            });
+            soundtrack.prepare();
+            soundtrackFailed=false;
+            videoTrack=false;videoFrameReady=false;
+            return true;
+        }catch(Exception error){
+            closeSoundtrack();
+            Toast.makeText(this,"専用伴奏を開けません: "+
+                error.getMessage(),Toast.LENGTH_LONG).show();
+            return false;
+        }
+    }
+
     private void closeSoundtrack() {
         if(soundtrack!=null) {
             try{soundtrack.stop();}catch(Exception ignored){}
@@ -774,7 +888,7 @@ public final class MainActivity extends Activity {
         final Typeface header = Typeface.create("sans-serif-light", Typeface.NORMAL);
         final Typeface body = Typeface.create("sans-serif-medium", Typeface.NORMAL);
         final RectF tmp = new RectF();
-        final RectF[] songButtons={new RectF(),new RectF(),new RectF()};
+        final RectF[] songButtons={new RectF(),new RectF(),new RectF(),new RectF()};
         final RectF importButton=new RectF();
         final RectF practice = new RectF(), pauseButton = new RectF(), primary = new RectF(),
             secondary = new RectF(), offsetMinus = new RectF(), offsetPlus = new RectF();
@@ -819,6 +933,7 @@ public final class MainActivity extends Activity {
         long screenRevealAt;
         int song, offset, nextBeat;
         int importedDifficulty=ImportedChartBuilder.NORMAL;
+        int flagshipDifficulty=ImportedChartBuilder.NORMAL;
         int visualSpeed, effects, backgroundDim,noteSize,pianoHeight;
         int keyboardKeys;
         boolean stackedKeyboard,videoEnabled,showFps,autoQuality;
@@ -939,7 +1054,8 @@ public final class MainActivity extends Activity {
         } else if(mode==2){clear();silence();invalidate();} }
         void resume() {
             clear();start=SystemClock.uptimeMillis()-frozen;mode=1;
-            if(song==3 && soundtrack!=null && soundtrackStarted && !soundtrackFailed){
+            if((song==3 || song==FlagshipSong.SONG_ID) && soundtrack!=null
+                    && soundtrackStarted && !soundtrackFailed){
                 try{
                     soundtrackCompleted=false;
                     soundtrack.seekTo((int)PlaybackTimeline.mediaSeek(frozen,Chart.LEAD));
@@ -953,7 +1069,8 @@ public final class MainActivity extends Activity {
         long now(){
             long uptime=SystemClock.uptimeMillis();
             long elapsed=uptime-start;
-            if(song==3 && soundtrackStarted && !soundtrackFailed && soundtrack!=null){
+            if((song==3 || song==FlagshipSong.SONG_ID) && soundtrackStarted
+                    && !soundtrackFailed && soundtrack!=null){
                 if(soundtrackCompleted){
                     return PlaybackTimeline.completedTime(completionChartTime,
                         uptime-completionUptime);
@@ -965,7 +1082,8 @@ public final class MainActivity extends Activity {
             return PlaybackTimeline.chartTime(elapsed,false,0,Chart.LEAD);
         }
         long inputTime(MotionEvent event){
-            if(song==3 && soundtrackStarted && !soundtrackFailed){
+            if((song==3 || song==FlagshipSong.SONG_ID) &&
+                    soundtrackStarted && !soundtrackFailed){
                 long sampledAt=SystemClock.uptimeMillis();
                 long timeline=now();
                 return PlaybackTimeline.inputTime(timeline,event.getEventTime(),sampledAt);
@@ -973,9 +1091,13 @@ public final class MainActivity extends Activity {
             return event.getEventTime()-start;
         }
         String songTitle(){return song==3?importedTitle:Chart.TITLES[song];}
-        String bestKey(){return song==3?"best-import-v2-"+importedHash+"-"+
-            importedDifficulty+"-"+(keyboardKeys==24?"24-":"")+
-            getEdits(importedDifficulty).encode().hashCode():"best"+song;}
+        String bestKey(){
+            if(song==FlagshipSong.SONG_ID)
+                return "best-original-moonlake-"+flagshipDifficulty+"-"+keyboardKeys;
+            return song==3?"best-import-v2-"+importedHash+"-"+
+                importedDifficulty+"-"+(keyboardKeys==24?"24-":"")+
+                getEdits(importedDifficulty).encode().hashCode():"best"+song;
+        }
         void beginImported() {
             if(importedPitches==null || importedPitches.isEmpty())return;
             if(!prepareSoundtrack()){menu();return;}
@@ -987,8 +1109,21 @@ public final class MainActivity extends Activity {
         }
         void begin(int s) {
             closeSoundtrack();
-            clear();resetPerformance(); song=s; chart=new Chart(s,keyboardKeys); nextBeat=-(int)(Chart.LEAD/chart.beat); feedbackAt=-10000; feedback=0;
-            mode=1; start=SystemClock.uptimeMillis(); invalidate();
+            clear();resetPerformance();
+            if(s==FlagshipSong.SONG_ID) {
+                if(!ensureFlagshipSong() || !prepareFlagshipSoundtrack()) {
+                    menu();return;
+                }
+                chart=new Chart(flagshipSong,flagshipDifficulty,keyboardKeys);
+                nextBeat=0;
+            }else{
+                chart=new Chart(s,keyboardKeys);
+                nextBeat=-(int)(Chart.LEAD/chart.beat);
+            }
+            song=s;
+            feedbackAt=-10000;feedback=0;
+            soundtrackStarted=false;
+            mode=1;start=SystemClock.uptimeMillis();invalidate();
         }
         void finish() {
             chart.advance(Long.MAX_VALUE);
@@ -1062,7 +1197,8 @@ public final class MainActivity extends Activity {
             else {
                 if(mode==1) {
                     long t=now();
-                    if(song==3 && soundtrack!=null && !soundtrackStarted
+                    if((song==3 || song==FlagshipSong.SONG_ID)
+                            && soundtrack!=null && !soundtrackStarted
                             && !soundtrackFailed && t>=Chart.LEAD){
                         try{
                             soundtrack.start();
@@ -1080,7 +1216,8 @@ public final class MainActivity extends Activity {
                     }
                     if(t>=chart.end+Math.max(0,offset)){finish();c.restore();return;}
                     long scheduled=Chart.LEAD+nextBeat*(long)chart.beat;
-                    if(song!=3 && t>=scheduled && scheduled<chart.end-300) {
+                    if(song!=3 && song!=FlagshipSong.SONG_ID
+                            && t>=scheduled && scheduled<chart.end-300) {
                         int current=(int)Math.floor((double)(t-Chart.LEAD)/chart.beat);
                         int[] bass={0,5,7,0};
                         if(t-(Chart.LEAD+current*(long)chart.beat)<85) {
@@ -1137,19 +1274,21 @@ public final class MainActivity extends Activity {
             left(c,"M I S T   S O N A T A    /    P I A N O",x,top,11*dp,MINT);
             label(c,"PianoPulse",x,top+54*dp,Math.min(52*dp,w*.14f),INK,Paint.Align.LEFT,true);
             left(c,"光が鍵盤に届いたら、タップ。",x,top+83*dp,15*dp,SUB);
-            float row=Math.min(67*dp,Math.max(29*dp,(h-top-289*dp)/3));
+            float row=Math.min(58*dp,Math.max(27*dp,(h-top-289*dp)/4));
             float sy=top+108*dp;
-            for(int i=0;i<3;i++){
+            for(int i=0;i<4;i++){
                 float y=sy+i*(row+8*dp);
+                int id=i==3?FlagshipSong.SONG_ID:i;
                 songButtons[i].set(x,y,x+available,y+row);
                 rr(c,x,y,x+available,y+row,12*dp,PANEL);
                 left(c,"0"+(i+1),x+13*dp,y+row*.52f,13*dp,MINT);
-                left(c,Chart.TITLES[i],x+43*dp,y+row*.50f,17*dp,INK);
-                left(c,Chart.LEVELS[i],x+43*dp,y+row*.77f,10*dp,SUB);
-                int best=prefs.getInt("best"+i,0);
-                right(c,best>0?String.format(java.util.Locale.US,"%,d",best):"▶",x+available-14*dp,y+row*.61f,13*dp,GOLD);
+                left(c,Chart.TITLES[id],x+43*dp,y+row*.50f,17*dp,INK);
+                left(c,Chart.LEVELS[id],x+43*dp,y+row*.77f,10*dp,SUB);
+                int best=id==FlagshipSong.SONG_ID?0:prefs.getInt("best"+i,0);
+                right(c,best>0?String.format(java.util.Locale.US,"%,d",best):"▶",
+                    x+available-14*dp,y+row*.61f,13*dp,GOLD);
             }
-            float py=sy+3*(row+8*dp)+4*dp;
+            float py=sy+4*(row+8*dp)+4*dp;
             button(c,importButton,x,py,available,43*dp,
                 importedPitches!=null?"音声・動画 / 前回の曲":"音声・動画から譜面を自動生成",true);
             button(c,practice,x,py+49*dp,available,40*dp,"フリー演奏",false);
@@ -1185,15 +1324,16 @@ public final class MainActivity extends Activity {
             // Delicate edge engraving; no flashy animated borders.
             rr(c,x+1.5f*dp,y+height*.18f,x+3*dp,y+height*.82f,
                 dp,pressed?0xffe6d5aa:0x9db9c7c6);
-            String number=index==0?"01":index==1?"02":"03";
+            String number="0"+(index+1);
+            int songId=index==3?FlagshipSong.SONG_ID:index;
             label(c,number,x+18*dp,y+height*.53f,14*dp,
                 pressed?GOLD:0xffc9c0a9,Paint.Align.LEFT,true);
             hairline(c,x+49*dp,y+height*.22f,x+49*dp,0x508f9ba1);
-            label(c,Chart.TITLES[index],x+66*dp,y+height*.48f,
+            label(c,Chart.TITLES[songId],x+66*dp,y+height*.48f,
                 Math.min(18*dp,height*.28f),INK,Paint.Align.LEFT,true);
-            left(c,Chart.LEVELS[index],x+66*dp,y+height*.76f,
+            left(c,Chart.LEVELS[songId],x+66*dp,y+height*.76f,
                 10.5f*dp,0xffb6c1c4);
-            int best=prefs.getInt("best"+index,0);
+            int best=songId==FlagshipSong.SONG_ID?0:prefs.getInt("best"+index,0);
             if(best>0){
                 right(c,String.format(java.util.Locale.US,"BEST  %,d",best),
                     x+width-27*dp,y+height*.72f,10.5f*dp,GOLD);
@@ -1234,11 +1374,11 @@ public final class MainActivity extends Activity {
                 left,h*.794f,12*dp,SUB);
             left(c,"ORIGINAL  /  ATMOSPHERIC  /  PIANO",
                 left,h*.903f,10*dp,0xffa2b0b5);
-            float top=h*.146f, row=Math.min(70*dp,h*.115f);
-            float gap=Math.min(12*dp,h*.018f);
-            for(int i=0;i<3;i++)
+            float top=h*.124f, row=Math.min(58*dp,h*.094f);
+            float gap=Math.min(9*dp,h*.012f);
+            for(int i=0;i<4;i++)
                 drawSongSelection(c,i,right,top+i*(row+gap),panelW,row,1f);
-            float y=top+3*(row+gap)+7*dp;
+            float y=top+4*(row+gap)+6*dp;
             float actionH=Math.min(47*dp,h*.070f);
             float auxiliaryH=Math.min(43*dp,h*.062f);
             button(c,importButton,right,y,panelW,actionH,
@@ -1469,6 +1609,8 @@ public final class MainActivity extends Activity {
                 keyCount,twoRows,lowDetail(),noteSize);
             String level=mode==2?"PIANO PRACTICE":
                 song==3?ImportedChartBuilder.NAMES[importedDifficulty]:
+                song==FlagshipSong.SONG_ID?
+                    ImportedChartBuilder.NAMES[flagshipDifficulty]+"  /  88 BPM":
                     Chart.LEVELS[song];
             hud.draw(c,w,h,dp,margin,fieldTop,t,chart,
                 mode==2?"Free Play":songTitle(),level,pauseButton,mode==2,keyCount);
@@ -1646,7 +1788,7 @@ public final class MainActivity extends Activity {
                 if(mode==0){
                     float tx=event.getX(0)-x0,ty=event.getY(0)-y0;
                     menuPressedSong=-1;
-                    for(int j=0;j<3;j++)
+                    for(int j=0;j<songButtons.length;j++)
                         if(songButtons[j].contains(tx,ty))menuPressedSong=j;
                     invalidate();
                 }
@@ -1655,7 +1797,7 @@ public final class MainActivity extends Activity {
             if(action==MotionEvent.ACTION_MOVE && mode==0){
                 float tx=event.getX(0)-x0,ty=event.getY(0)-y0;
                 int next=-1;
-                for(int j=0;j<3;j++)
+                for(int j=0;j<songButtons.length;j++)
                     if(songButtons[j].contains(tx,ty))next=j;
                 if(next!=menuPressedSong){menuPressedSong=next;invalidate();}
                 return true;
@@ -1665,9 +1807,11 @@ public final class MainActivity extends Activity {
             if(mode==0){
                 int pressed=menuPressedSong;
                 menuPressedSong=-1;
-                for(int j=0;j<3;j++)
+                for(int j=0;j<songButtons.length;j++)
                     if(pressed==j && songButtons[j].contains(x,y)){
-                        begin(j);return true;
+                        if(j==3)MainActivity.this.chooseFlagshipDifficulty();
+                        else begin(j);
+                        return true;
                     }
                 if(importButton.contains(x,y)){MainActivity.this.importOrReplay();return true;}
                 if(practice.contains(x,y)){
