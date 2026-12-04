@@ -244,6 +244,10 @@ final class Chart {
         activeGestures.add(selected);
         return 5;
     }
+    Note activeGesture(int pointer){
+        for(Note n:activeGestures)if(n.pointer==pointer)return n;
+        return null;
+    }
     /** Movement may cross other keys. A brief detour does not fail a gesture. */
     void move(int pointer,int key,long now){
         moveWithArrival(pointer,key,now);

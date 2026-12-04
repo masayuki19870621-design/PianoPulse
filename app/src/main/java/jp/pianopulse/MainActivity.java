@@ -2211,7 +2211,7 @@ public final class MainActivity extends Activity {
                 int hit=chart.press(id,k,t-scoredOffset());
                 if(hit>0){
                     feedback=hit;feedbackAt=event.getEventTime();
-                    feedbackScoredType=hit==5?Chart.Note.TAP:
+                    feedbackScoredType=hit==5?chart.activeGesture(id).type:
                         chart.latestScoredType;
                 }
             }
@@ -2232,7 +2232,11 @@ public final class MainActivity extends Activity {
                 held.put(id,next);
                 if(next>=0)active[next]++;
                 boolean arrived=false;
-                if(mode==1)arrived=chart.moveWithArrival(id,next,t-scoredOffset());
+                if(mode==1){
+                    Chart.Note gesture=chart.activeGesture(id);
+                    arrived=chart.moveWithArrival(id,next,t-scoredOffset());
+                    showGestureResult(gesture,event);
+                }
                 // No unrelated piano notes while a player traces the SLIDE.
                 // A verified slide destination sounds once; freeplay remains
                 // continuous as the finger moves.
@@ -2243,16 +2247,20 @@ public final class MainActivity extends Activity {
             }
             invalidate();
         }
+        void showGestureResult(Chart.Note gesture,MotionEvent event) {
+            if(gesture==null || gesture.verdict==0)return;
+            feedback=gesture.verdict;
+            feedbackAt=event.getEventTime();
+            feedbackScoredType=gesture.type;
+        }
         void releaseTouch(MotionEvent event,int i) {
             int id=event.getPointerId(i),position=held.indexOfKey(id);
             if(position<0)return;
             int old=held.get(id,-1);
             if(mode==1){
-                int verdict=chart.release(id,inputTime(event)-scoredOffset());
-                if(verdict>0){
-                    feedback=verdict;feedbackAt=event.getEventTime();
-                    feedbackScoredType=chart.latestScoredType;
-                }
+                Chart.Note gesture=chart.activeGesture(id);
+                chart.release(id,inputTime(event)-scoredOffset());
+                showGestureResult(gesture,event);
             }
             if(old>=0)active[old]=Math.max(0,active[old]-1);
             held.delete(id);
