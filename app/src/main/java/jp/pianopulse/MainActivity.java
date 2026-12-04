@@ -658,23 +658,61 @@ public final class MainActivity extends Activity {
         footerParams.topMargin=difficultyDp(14);
         content.addView(footer,footerParams);
         picker.show();
-        if(picker.getWindow()!=null){
-            int width=getResources().getDisplayMetrics().widthPixels;
-            picker.getWindow().setLayout(
-                Math.min(Math.round(width*.90f),difficultyDp(950)),
-                WindowManager.LayoutParams.WRAP_CONTENT);
+        styleGameDialog(picker);
+    }
+    /**
+     * Consistent moonlit dialog window for game-owned menus. Native Android
+     * document picker remains untouched for accessibility and file security.
+     */
+    private void styleGameDialog(AlertDialog dialog){
+        if(dialog==null)return;
+        android.view.Window window=dialog.getWindow();
+        if(window==null)return;
+        GradientDrawable background=new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xff22384b,0xff0c1c2e});
+        background.setCornerRadius(difficultyDp(18));
+        background.setStroke(difficultyDp(1),0xff9cbea9);
+        window.setBackgroundDrawable(background);
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        WindowManager.LayoutParams attrs=window.getAttributes();
+        attrs.dimAmount=.72f;
+        window.setAttributes(attrs);
+        int screen=getResources().getDisplayMetrics().widthPixels;
+        window.setLayout(Math.min(Math.round(screen*.90f),difficultyDp(950)),
+            WindowManager.LayoutParams.WRAP_CONTENT);
+        int titleId=getResources().getIdentifier("alertTitle","id","android");
+        TextView title=window.findViewById(titleId);
+        if(title!=null){
+            title.setTextColor(0xfff1e7cc);
+            title.setTextSize(19);
         }
+        for(int id:new int[]{android.R.id.button1,android.R.id.button2,
+                             android.R.id.button3}){
+            Button button=window.findViewById(id);
+            if(button==null)continue;
+            button.setAllCaps(false);
+            button.setTextColor(0xffe6e9dc);
+            button.setMinHeight(difficultyDp(48));
+        }
+    }
+    private AlertDialog showGameDialog(AlertDialog.Builder builder){
+        AlertDialog dialog=builder.create();
+        dialog.show();
+        styleGameDialog(dialog);
+        return dialog;
     }
     private void importOrReplay(){
         if(importedFile==null || importedPitches==null){
             pickSongFile();return;
         }
-        new AlertDialog.Builder(this).setTitle("音声・動画を取り込む")
+        showGameDialog(new AlertDialog.Builder(this)
+            .setTitle("音声・動画を取り込む")
             .setItems(new String[]{"新しい曲を選ぶ","前回の曲で遊ぶ"},
                 (dialog,index)->{
                     if(index==0)pickSongFile();
                     else chooseImportedDifficulty();
-                }).setNegativeButton("キャンセル",null).show();
+                }).setNegativeButton("キャンセル",null));
     }
 
 
@@ -748,6 +786,7 @@ public final class MainActivity extends Activity {
         }
         content.addView(row);
         dialog.show();
+        styleGameDialog(dialog);
         if(dialog.getWindow()!=null){
             int width=getResources().getDisplayMetrics().widthPixels;
             dialog.getWindow().setLayout(
@@ -851,7 +890,7 @@ public final class MainActivity extends Activity {
         loop.setTextColor(0xffecdec1);
         loop.setChecked(false);
         content.addView(loop);
-        new AlertDialog.Builder(this)
+        showGameDialog(new AlertDialog.Builder(this)
             .setTitle("月湖の余韻  /  区間練習")
             .setView(content)
             .setPositiveButton("練習開始",(d,w)->{
@@ -861,7 +900,7 @@ public final class MainActivity extends Activity {
                  game.prefs.edit().putInt("practiceTempo",selectedTempo[0]).apply();
                  game.beginFlagshipPractice(begin,end,loop.isChecked());
             })
-            .setNegativeButton("キャンセル",null).show();
+            .setNegativeButton("キャンセル",null));
     }
 
     /** Android MediaPlayer plays the author's original licensed-piano backing. */
@@ -921,8 +960,8 @@ public final class MainActivity extends Activity {
             });
             panel.addView(slider);
         }
-        new AlertDialog.Builder(this).setTitle("音量バランス")
-            .setView(panel).setPositiveButton("閉じる",null).show();
+        showGameDialog(new AlertDialog.Builder(this).setTitle("音量バランス")
+            .setView(panel).setPositiveButton("閉じる",null));
     }
 
     private boolean prepareFlagshipSoundtrack(){
