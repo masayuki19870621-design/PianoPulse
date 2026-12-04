@@ -16,13 +16,29 @@ public final class ValidateBundledArt {
             if(image==null)throw new IllegalStateException("Invalid PNG: "+FILES[i]);
             if(width==0){
                 width=image.getWidth();height=image.getHeight();
-                if(width<640 || height<360 || width>4096 || height>4096)
-                    throw new IllegalStateException("Artwork resolution invalid");
+                if(width!=1600 || height!=1000)
+                    throw new IllegalStateException("Premium artwork must be 1600x1000");
             }else if(width!=image.getWidth() || height!=image.getHeight()){
                 throw new IllegalStateException("Art layers must have equal dimensions");
             }
-            if(i>0 && !image.getColorModel().hasAlpha())
-                throw new IllegalStateException("Overlay has no alpha channel: "+FILES[i]);
+            if(!image.getColorModel().hasAlpha())
+                throw new IllegalStateException("Expected RGBA artwork: "+FILES[i]);
+            if(i==0){
+                for(int y=0;y<height;y+=100)
+                    for(int x=0;x<width;x+=100)
+                        if(((image.getRGB(x,y)>>>24)&255)!=255)
+                            throw new IllegalStateException("Scene must be opaque");
+            }
+            if(i==1){
+                // Prevent a real prior regression: an almost invisible water
+                // strip confined to the extreme left of the illustration.
+                int visible=0;
+                for(int y=height*65/100;y<height*86/100;y+=12)
+                    for(int x=width*20/100;x<width*80/100;x+=12)
+                        if(((image.getRGB(x,y)>>>24)&255)>25)visible++;
+                if(visible<500)
+                    throw new IllegalStateException("Water layer does not cover the lake");
+            }
             if(i>0){
                 boolean transparent=false,visible=false;
                 for(int y=0;y<height;y+=Math.max(1,height/24)){

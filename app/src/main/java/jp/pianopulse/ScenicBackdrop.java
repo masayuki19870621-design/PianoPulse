@@ -257,7 +257,7 @@ final class ScenicBackdrop {
         if(premiumPack){
             drawBitmap(canvas,customLayers[0],width,height,-slow*1.0f,0,2f,255);
             if(customLayers[1]!=null)
-                drawBitmap(canvas,customLayers[1],width,height,slow*2.2f,0,3f,75);
+                drawBitmap(canvas,customLayers[1],width,height,slow*2.2f,0,3f,120);
             if(!reducedDetail)
                 drawBitmap(canvas,customLayers[2],width,height,fast*8.5f,0,9f,
                     Math.round(45+22*(.5f+.5f*fast)));
@@ -285,7 +285,7 @@ final class ScenicBackdrop {
         if(veil==null || w!=lastW || h!=lastH){
             lastW=w;lastH=h;
             veil=new LinearGradient(0,0,0,height,
-                new int[]{0xc208182d,0x330a1b2d,0x17091f35,0x90091425},
+                new int[]{0x8308182d,0x250a1b2d,0x16091f35,0x69091425},
                 new float[]{0,.28f,.60f,1},Shader.TileMode.CLAMP);
         }
         paint.setShader(veil);

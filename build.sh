@@ -28,30 +28,24 @@ java -Djava.awt.headless=true -cp "$OUT/tools" GenerateNoteTextures \
   "$ASSET_OUT"
 java -Djava.awt.headless=true -cp "$OUT/tools" GenerateHudAccents \
   "$ASSET_OUT"
-# Standard self-contained four-layer Moonlake pack for every APK build.
-# User-supplied licensed assets override the reproducible generated originals.
+# The release must contain the authentic painted Moonlake illustration.
+# Missing art is a build error, never an invitation to ship placeholder shapes.
 mkdir -p "$ASSET_OUT/premium"
-if [[ -d premium-art ]]; then
-  for name in scene.png water.png fog.png foreground.png; do
-    [[ -f "premium-art/$name" ]] || {
-      echo "Premium artwork missing $name" >&2; exit 2;
-    }
-    cp "premium-art/$name" "$ASSET_OUT/premium/$name"
-  done
-  printf 'Source: supplied premium-art/ four-layer illustration\n' > "$OUT/art-source.txt"
-else
-  javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/GenerateBundledMoonlake.java
-  java -Djava.awt.headless=true -cp "$OUT/tools" GenerateBundledMoonlake \
-    "$ASSET_OUT" "$ASSET_OUT/premium"
-  printf 'Source: original procedural Moonlake art, 1600x1000 four-layer edition\n' > "$OUT/art-source.txt"
-fi
+for name in scene.png water.png fog.png foreground.png; do
+  [[ -f "premium-art/$name" ]] || {
+    echo "Required painted background missing: premium-art/$name" >&2
+    exit 2
+  }
+  cp "premium-art/$name" "$ASSET_OUT/premium/$name"
+done
+printf 'Source: repository premium-art/; original painted 1600x1000 illustration, layered for PianoPulse\n' > "$OUT/art-source.txt"
 javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/ValidateBundledArt.java
 java -Djava.awt.headless=true -cp "$OUT/tools" ValidateBundledArt "$ASSET_OUT/premium"
 javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/GeneratedAssetTest.java
 java -Djava.awt.headless=true -cp "$OUT/tools" GeneratedAssetTest "$ASSET_OUT"
 "$TOOLS/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$TOOLS/aapt2" link -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml \
-  --version-code 45 --version-name 2.33.0 -A "$ASSET_OUT" -0 wav -0 m4a \
+  --version-code 46 --version-name 2.34.0 -A "$ASSET_OUT" -0 wav -0 m4a \
   -o "$OUT/unsigned.apk" "$OUT/res.zip"
 # Verify APK contains all four independent bundled artwork PNGs.
 python3 - "$OUT/unsigned.apk" <<'PY'
@@ -96,11 +90,11 @@ if [[ ! -f "$KEY" ]]; then
 fi
 "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias "${PIANOPULSE_KEY_ALIAS:-pianopulse}" \
   --ks-pass "pass:${PIANOPULSE_STOREPASS:-android}" --key-pass "pass:${PIANOPULSE_KEYPASS:-android}" \
-  --out "$OUT/PianoPulse-v2.33.0.apk" "$OUT/aligned.apk"
-"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.33.0.apk"
+  --out "$OUT/PianoPulse-v2.34.0.apk" "$OUT/aligned.apk"
+"$TOOLS/apksigner" verify "$OUT/PianoPulse-v2.34.0.apk"
 
 # Record the SIGNING FINGERPRINT in artifact output (never a private key).
-"$TOOLS/apksigner" verify --print-certs "$OUT/PianoPulse-v2.33.0.apk" > "$OUT/signing-cert-details.txt"
+"$TOOLS/apksigner" verify --print-certs "$OUT/PianoPulse-v2.34.0.apk" > "$OUT/signing-cert-details.txt"
 if [[ -n "${PIANOPULSE_KEYSTORE:-}" ]]; then
   printf 'Mode: persistent signing keystore supplied through CI or local environment\n' > "$OUT/signing-info.txt"
 else
