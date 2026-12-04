@@ -958,7 +958,8 @@ public final class MainActivity extends Activity {
         final RectF[] songButtons={new RectF(),new RectF(),new RectF(),new RectF()};
         final RectF importButton=new RectF();
         final RectF practice = new RectF(), pauseButton = new RectF(), primary = new RectF(),
-            secondary = new RectF(), offsetMinus = new RectF(), offsetPlus = new RectF();
+            secondary = new RectF(), volumeButton=new RectF(),
+            offsetMinus = new RectF(), offsetPlus = new RectF();
         final RectF settingsButton=new RectF(),settingsBack=new RectF(),
             fpsToggle=new RectF(),autoQualityToggle=new RectF();
         final RectF videoMinus=new RectF(),videoPlus=new RectF();
@@ -1002,6 +1003,9 @@ public final class MainActivity extends Activity {
         int importedDifficulty=ImportedChartBuilder.NORMAL;
         int flagshipDifficulty=ImportedChartBuilder.NORMAL;
         int pianoPercent=100,backingPercent=100;
+        int previousBestScore=0;
+        boolean currentFullCombo,currentAllPerfect,everFullCombo,everAllPerfect;
+        int feedbackScoredType=Chart.Note.TAP;
         int visualSpeed, effects, backgroundDim,noteSize,pianoHeight;
         int keyboardKeys;
         boolean stackedKeyboard,videoEnabled,showFps,autoQuality;
@@ -1180,6 +1184,7 @@ public final class MainActivity extends Activity {
             clear();resetPerformance();song=3;
             chart=new Chart(getEdits(importedDifficulty));
             nextBeat=0;feedbackAt=-10000;feedback=0;
+            feedbackScoredType=Chart.Note.TAP;
             soundtrackStarted=false;
             mode=1;start=SystemClock.uptimeMillis();invalidate();
         }
@@ -1198,16 +1203,28 @@ public final class MainActivity extends Activity {
             }
             song=s;
             feedbackAt=-10000;feedback=0;
+            feedbackScoredType=Chart.Note.TAP;
             soundtrackStarted=false;
             mode=1;start=SystemClock.uptimeMillis();invalidate();
         }
         void finish() {
             chart.advance(Long.MAX_VALUE);
             closeSoundtrack();
-            int best=prefs.getInt(bestKey(),0);
-            newBest=chart.score()>best;
-            if(newBest)prefs.edit().putInt(bestKey(),chart.score()).apply();
-            clear(); mode=3; invalidate();
+            String key=bestKey();
+            previousBestScore=prefs.getInt(key,0);
+            newBest=chart.score()>previousBestScore;
+            currentFullCombo=PerformanceGoals.fullCombo(chart.perfect,chart.great,
+                chart.good,chart.missed,chart.notes.size());
+            currentAllPerfect=PerformanceGoals.allPerfect(chart.perfect,chart.great,
+                chart.good,chart.missed,chart.notes.size());
+            everFullCombo=currentFullCombo||prefs.getBoolean("fc-"+key,false);
+            everAllPerfect=currentAllPerfect||prefs.getBoolean("ap-"+key,false);
+            SharedPreferences.Editor record=prefs.edit();
+            if(newBest)record.putInt(key,chart.score());
+            if(currentFullCombo)record.putBoolean("fc-"+key,true);
+            if(currentAllPerfect)record.putBoolean("ap-"+key,true);
+            record.apply();
+            clear();mode=3;invalidate();
         }
         void rr(Canvas c,float a,float b,float d,float e,float radius,int color) {
             p.setShader(null);p.setStyle(Paint.Style.FILL);
@@ -1286,9 +1303,12 @@ public final class MainActivity extends Activity {
                     }
                     int judgedBefore=chart.perfect+chart.great+chart.good;
                     int missedNow=chart.advance(t-offset);
-                    if(missedNow>0){feedback=4;feedbackAt=t;}
-                    else if(chart.perfect+chart.great+chart.good>judgedBefore){
+                    if(missedNow>0){
+                        feedback=4;feedbackAt=t;
+                        feedbackScoredType=chart.latestScoredType;
+                    }else if(chart.perfect+chart.great+chart.good>judgedBefore){
                         feedback=chart.latestVerdict;feedbackAt=t;
+                        feedbackScoredType=chart.latestScoredType;
                     }
                     if(t>=chart.end+Math.max(0,offset)){finish();c.restore();return;}
                     long scheduled=Chart.LEAD+nextBeat*(long)chart.beat;
@@ -1699,17 +1719,30 @@ public final class MainActivity extends Activity {
             if(mode!=2 && t<Chart.LEAD-350)
                 center(c,t<500?"READY":"鍵盤をタップ",
                     fieldTop+(line-fieldTop)*.46f,22*dp,INK);
-            if(mode!=2 && t-feedbackAt<470){
-                String[] tags={"","PERFECT","GREAT","GOOD","MISS","HOLD / SLIDE"};
-                int[] colors={INK,0xffe8dbc2,GOLD,INK,0xffff979d,MINT};
-                float ft=VisualMotion.clamp((t-feedbackAt)/470f);
-                float lift=VisualMotion.easeOut(ft)*12*dp;
-                int base=colors[feedback];
-                int faded=android.graphics.Color.argb((int)(255*VisualMotion.fade(ft)),
-                    android.graphics.Color.red(base),android.graphics.Color.green(base),
+            int feedbackDuration=PerformanceFeedback.durationMs(
+                feedback,feedbackScoredType);
+            if(mode!=2 && feedback>0 && t-feedbackAt<feedbackDuration){
+                float phase=VisualMotion.clamp(
+                    (t-feedbackAt)/(float)feedbackDuration);
+                float lift=VisualMotion.easeOut(phase)*11*dp;
+                int base=feedback==4?0xffff979d:
+                    feedback==1?0xffe8dbc2:
+                    feedback==2?GOLD:feedback==5?MINT:INK;
+                int faded=android.graphics.Color.argb(
+                    (int)(255*VisualMotion.fade(phase)),
+                    android.graphics.Color.red(base),
+                    android.graphics.Color.green(base),
                     android.graphics.Color.blue(base));
-                center(c,tags[feedback],
-                    fieldTop+(line-fieldTop)*.53f-lift,22*dp,faded);
+                float y=fieldTop+(line-fieldTop)*.53f-lift;
+                center(c,PerformanceFeedback.label(feedback,feedbackScoredType),
+                    y,feedbackScoredType==Chart.Note.TAP?22*dp:20*dp,faded);
+                // One very small success underline, not a flashing effect.
+                if(feedback<=3 && feedbackScoredType!=Chart.Note.TAP){
+                    p.setColor(android.graphics.Color.argb(
+                        (int)(106*VisualMotion.fade(phase)),220,206,172));
+                    p.setStrokeWidth(Math.max(dp,1f));
+                    c.drawLine(w*.466f,y+11*dp,w*.534f,y+11*dp,p);
+                }
             }
             if(mode==2){
                 int pressed=-1,pressedCount=0;
@@ -1781,7 +1814,11 @@ public final class MainActivity extends Activity {
             if(mode==1){
                 long t=inputTime(event);
                 int hit=chart.press(id,k,t-offset);
-                if(hit>0){feedback=hit;feedbackAt=now();}
+                if(hit>0){
+                    feedback=hit;feedbackAt=now();
+                    feedbackScoredType=hit==5?Chart.Note.TAP:
+                        chart.latestScoredType;
+                }
             }
             invalidate();
         }
@@ -1797,12 +1834,16 @@ public final class MainActivity extends Activity {
                 if(old==next)continue;
                 if(old>=0)active[old]=Math.max(0,active[old]-1);
                 held.put(id,next);
-                if(next>=0){
-                    active[next]++;
-                    play(next,.52f,1f);
+                if(next>=0)active[next]++;
+                boolean arrived=false;
+                if(mode==1)arrived=chart.moveWithArrival(id,next,t-offset);
+                // No unrelated piano notes while a player traces the SLIDE.
+                // A verified slide destination sounds once; freeplay remains
+                // continuous as the finger moves.
+                if(next>=0 && (mode==2||arrived)){
+                    play(next,arrived?.69f:.52f,1f);
                     flash[next]=event.getEventTime()+VisualMotion.HIT_MS;
                 }
-                if(mode==1)chart.move(id,next,t-offset);
             }
             invalidate();
         }
@@ -1812,7 +1853,10 @@ public final class MainActivity extends Activity {
             int old=held.get(id,-1);
             if(mode==1){
                 int verdict=chart.release(id,inputTime(event)-offset);
-                if(verdict>0){feedback=verdict;feedbackAt=now();}
+                if(verdict>0){
+                    feedback=verdict;feedbackAt=now();
+                    feedbackScoredType=chart.latestScoredType;
+                }
             }
             if(old>=0)active[old]=Math.max(0,active[old]-1);
             held.delete(id);
