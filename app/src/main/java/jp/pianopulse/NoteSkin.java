@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Color;
 import android.graphics.RectF;
 import java.io.InputStream;
 
@@ -45,8 +46,22 @@ final class NoteSkin {
     boolean head(Canvas c,float x,float y,float half,float thick,int type,boolean dark){
         int idx=type==Chart.Note.HOLD?HOLD:
             type==Chart.Note.SLIDE?SLIDE:dark?BLACK:TAP;
-        return draw(c,idx,x-half*1.18f,y-thick*1.45f,
+        boolean rendered=draw(c,idx,x-half*1.18f,y-thick*1.45f,
             x+half*1.18f,y+thick*.96f,255);
+        if(!rendered)return false;
+        // A thin neutral rim keeps the note edge legible over video,
+        // regardless of the brightness of the imported footage.
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(.65f,Math.min(1.6f,half*.065f)));
+        p.setColor(dark?0x9ed3e7ea:0xbaf7f0d9);
+        p.setAlpha(255);
+        dest.set(x-half*1.06f,y-thick*1.18f,
+            x+half*1.06f,y+thick*.75f);
+        c.drawRoundRect(dest,Math.max(1f,thick*.48f),
+            Math.max(1f,thick*.48f),p);
+        p.setStyle(Paint.Style.FILL);
+        return true;
     }
     boolean ribbon(Canvas c,float x,float yTop,float yBottom,float half,
                    boolean slide,boolean started){
@@ -69,14 +84,31 @@ final class NoteSkin {
     }
     boolean key(Canvas c,float left,float top,float right,float bottom,
                 boolean black,boolean pressed){
-        if(!draw(c,black?KEY_BLACK:KEY_WHITE,left,top,right,bottom,255))
+        float width=right-left,height=bottom-top;
+        if(width<=0 || height<=0)return false;
+        // Physical depression: keep the full touch footprint unchanged.
+        // A fixed 2px translation would look excessive on 24 narrow keys.
+        float depression=pressed?Math.min(height*.025f,Math.max(.8f,width*.10f)):0f;
+        float inset=pressed?Math.min(width*.035f,1.5f):0f;
+        if(!draw(c,black?KEY_BLACK:KEY_WHITE,
+                left+inset,top+depression,right-inset,bottom,255))
             return false;
         if(pressed){
-            p.setColor(black?0x65b7a0e5:0x70a2ead7);
-            p.setAlpha(255);
             p.setShader(null);
-            dest.set(left+2,top+2,right-2,bottom-2);
-            c.drawRoundRect(dest,3,3,p);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(black?0x235fd4c8:0x2d7cdac7);
+            p.setAlpha(255);
+            dest.set(left+inset,top+depression,
+                right-inset,bottom);
+            c.drawRoundRect(dest,Math.max(1f,width*.055f),
+                Math.max(1f,width*.055f),p);
+            // Contact highlight is a short material reflection, not a
+            // full-key luminous rectangle or a misleading judgment cue.
+            p.setColor(black?0x58c4d9e0:0x60fff6dd);
+            dest.set(left+width*.17f,top+depression+height*.045f,
+                right-width*.17f,top+depression+height*.075f);
+            c.drawRoundRect(dest,Math.max(.5f,width*.02f),
+                Math.max(.5f,width*.02f),p);
         }
         return true;
     }
