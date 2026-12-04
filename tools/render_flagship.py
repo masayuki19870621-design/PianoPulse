@@ -111,7 +111,7 @@ def main():
     peak=max(max((abs(v) for v in left),default=0.0),
              max((abs(v) for v in right),default=0.0))
     if peak<.01:raise RuntimeError("Accompaniment unexpectedly silent")
-    gain=min(1.0,.83/peak)
+    gain=min(2.4,.80/peak)
     wav=assets/"moonlake_bed.wav"
     with wave.open(str(wav),"wb") as output:
         output.setnchannels(2)

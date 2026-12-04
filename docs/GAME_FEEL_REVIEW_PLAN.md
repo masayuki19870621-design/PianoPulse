@@ -78,6 +78,16 @@ Analyzer limitations must be surfaced rather than hidden: current FFT cannot rel
 - Subjective 1–5: piano performance feeling, readable chart, tactility, tasteful scene response, willingness to replay. Seek >=4/5 for piano feel and willingness to voluntarily retry; **these are goals, not measured facts**.
 - Preserve clips/screenshots and file hash to reproduce misses. Escalate any regression before adding features.
 
+## Milestone G2 — authored flagship proof-of-concept
+
+- Implemented source of truth: `music/moonlake_score.tsv` (16 bars, original D-minor melody, 88 BPM).
+- Implemented Android chart parser: `FlagshipSong.java`, with level-adapted EASY/NORMAL/HARD arrangements. Soundtrack renderer reads exactly the same file.
+- Implemented musical playback: `MainActivity` plays the small AAC backing through `MediaPlayer`, using the audio position as the gameplay clock; the user plays the lead on the piano keys.
+- Implemented restrained authored scene dynamics using pre-existing layered moonlake art; no new copyrighted images.
+- A custom musical rendering tool mixes legally licensed acoustic-piano samples and emits a stereo AAC **prototype accompaniment**, not a completed professionally mastered recording.
+- Not done: fine recording sessions, master mix, real tablet feeling/latency/fps tests, authored sections practice/loop, results heatmap and FC goals.
+- All legacy imports (ID 3) and built-in tracks (ID 0-2) remain unchanged. New demo ID 4 does not alter existing score keys.
+
 ## Shipping and traceability
 
 Each functional change has a specific Git commit, unit-test assertion, and CI run. APK passing CI means package integrity, not fun. Signing is still ephemeral for CI unless a persistent keystore secret is configured; backing up app preferences/edited charts before uninstall is required. Media is not included in preferences backup.

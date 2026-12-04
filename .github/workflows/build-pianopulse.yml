@@ -25,6 +25,7 @@ jobs:
       - name: Unit tests
         run: |
           python3 tools/build_real_piano.py --check-only
+          python3 tools/render_flagship.py --check-only music
           bash test.sh
       - name: Install audio conversion tools
         run: |
@@ -60,9 +61,10 @@ jobs:
       - name: Upload APK and signer fingerprint
         uses: actions/upload-artifact@v4
         with:
-          name: PianoPulse-v2.17.0-debug
+          name: PianoPulse-v2.18.0-debug
           path: |
-            build/PianoPulse-v2.17.0.apk
+            build/PianoPulse-v2.18.0.apk
+            build/assets/moonlake_bed.m4a
             build/signing-info.txt
             build/art-source.txt
           if-no-files-found: error
@@ -82,7 +84,7 @@ jobs:
       - name: Download tested APK
         uses: actions/download-artifact@v4
         with:
-          name: PianoPulse-v2.17.0-debug
+          name: PianoPulse-v2.18.0-debug
           path: preview-apk
       - name: Enable KVM virtualization
         run: |
@@ -102,7 +104,7 @@ jobs:
             mkdir -p preview-screenshots
             adb shell wm size 1600x1000
             adb shell wm density 160
-            adb install preview-apk/PianoPulse-v2.17.0.apk
+            adb install preview-apk/PianoPulse-v2.18.0.apk
             adb shell am start -n jp.pianopulse/.MainActivity
             sleep 4
             adb exec-out screencap -p > preview-screenshots/01-menu.png
@@ -136,6 +138,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: PianoPulse-v2.17.0-tablet-preview
+          name: PianoPulse-v2.18.0-tablet-preview
           path: preview-screenshots/
           if-no-files-found: warn

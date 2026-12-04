@@ -1604,8 +1604,10 @@ public final class MainActivity extends Activity {
             boolean twoRows=KeyboardViewport.stacked(keyCount,stackedKeyboard);
             line=TabletLayout.judgmentLine(h,twoRows,pianoHeight);
             keysBottom=h-11*dp;
+            int sceneDim=song==FlagshipSong.SONG_ID && mode!=2?
+                FlagshipSong.sceneDim(t,backgroundDim):backgroundDim;
             stage.draw(c,w,h,margin,fieldTop,line,keysBottom,dp,t,chart,active,flash,
-                visualSpeed,effects,backgroundDim,mode==2,usingVideoFrame(),
+                visualSpeed,effects,sceneDim,mode==2,usingVideoFrame(),
                 keyCount,twoRows,lowDetail(),noteSize);
             String level=mode==2?"PIANO PRACTICE":
                 song==3?ImportedChartBuilder.NAMES[importedDifficulty]:
