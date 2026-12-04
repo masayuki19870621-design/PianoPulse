@@ -33,6 +33,12 @@ public final class PlaybackTimelineTest {
         check(!PlaybackTimeline.useVideo(true,true,true,true,false),"wait for first video frame");
         check(!PlaybackTimeline.useVideo(false,true,true,true,true),"preset track is static");
         check(!PlaybackTimeline.useVideo(true,true,false,true,true),"audio-only fallback");
+        check(PlaybackTimeline.inputTime(5000,1980,2000,.70f)==4986,
+            "70% audio source clock follows time-slowed touch input");
+        check(PlaybackTimeline.inputTime(5000,2020,2000,.85f)==5017,
+            "85% rate scales batched touch event delta");
+        check(PlaybackTimeline.inputTime(5000,1980,2000)==4980,
+            "legacy media import follows the original method");
         System.out.println("PASS: imported audio clock, video gating, resume seek and touch timing");
     }
 }

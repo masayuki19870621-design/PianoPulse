@@ -22,11 +22,20 @@ final class PlaybackTimeline {
      */
     static long inputTime(long sampledChartTimeMs, long eventUptimeMs,
                           long sampleUptimeMs) {
+        return inputTime(sampledChartTimeMs,eventUptimeMs,sampleUptimeMs,1f);
+    }
+
+    /**
+     * MotionEvent timestamps are wall-clock ms; slowed MediaPlayer positions
+     * are original song ms. Preserve correct alignment after event batching.
+     */
+    static long inputTime(long sampledChartTimeMs, long eventUptimeMs,
+                          long sampleUptimeMs,float playbackRate) {
+        if(!Float.isFinite(playbackRate)||playbackRate<=0||playbackRate>2f)
+            throw new IllegalArgumentException("Invalid playback rate");
         long delta=eventUptimeMs-sampleUptimeMs;
-        // InputDispatcher may deliver stale events on overloaded devices.
-        // Avoid huge phantom offsets, but don't hide normal +/- latency.
         delta=Math.min(150,Math.max(-150,delta));
-        return Math.max(0,sampledChartTimeMs+delta);
+        return Math.max(0,sampledChartTimeMs+Math.round(delta*playbackRate));
     }
 
     /**
