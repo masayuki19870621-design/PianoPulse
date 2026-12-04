@@ -39,13 +39,19 @@ final class Chart {
         final int midi;
         final long atMs, durationMs;
         final double confidence;
+        final boolean accompaniment;
         DetectedPitch(int midi,long atMs) {
-            this(midi,atMs,140,1.0);
+            this(midi,atMs,140,1.0,false);
         }
         DetectedPitch(int midi,long atMs,long durationMs,double confidence) {
+            this(midi,atMs,durationMs,confidence,false);
+        }
+        DetectedPitch(int midi,long atMs,long durationMs,double confidence,
+                      boolean accompaniment) {
             this.midi=midi;this.atMs=atMs;
             this.durationMs=Math.max(0,durationMs);
             this.confidence=Math.max(0,Math.min(1,confidence));
+            this.accompaniment=accompaniment;
         }
     }
     final List<Note> notes = new ArrayList<>();

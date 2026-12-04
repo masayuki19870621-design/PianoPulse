@@ -81,6 +81,10 @@ final class ImportedChartBuilder {
             Chart.DetectedPitch event=events.get(eventIndex);
             if(event.midi<0 || event.atMs<0 || event.atMs>=duration
                 || event.confidence<threshold)continue;
+            // Lead-only in the four gentler modes. Accompaniment is an
+            // optional separate voice for advanced/hard, never a melody.
+            if(event.accompaniment && difficulty!=ADVANCED &&
+               difficulty!=HARD)continue;
             // A short, uncertain octave/fifth flicker between two solid
             // melodic notes is usually a spurious FFT overtone. HARD still
             // offers it for users who want to edit a denser chart.
