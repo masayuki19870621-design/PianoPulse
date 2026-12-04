@@ -9,6 +9,7 @@ import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 
 /**
  * オフライン音程推定: Androidの音声デコーダ + 短時間FFT。
@@ -164,21 +165,38 @@ final class AudioPitchAnalyzer {
         }
     }
     static Result analyze(File file) throws Exception {
+        return analyze(file,null);
+    }
+    interface Progress { void update(String stage); }
+    private static void report(Progress progress,String stage){if(progress!=null)progress.update(stage);}
+    private static void checkStop(long deadline){
+        if(Thread.currentThread().isInterrupted())throw new CancellationException("取り込みをキャンセルしました。");
+        if(System.nanoTime()>deadline)throw new IllegalStateException("音声デコードが停止しました。短いファイルをお試しください。");
+    }
+    static Result analyze(File file,Progress progress) throws Exception {
+        long deadline=System.nanoTime()+MediaImportPolicy.MAX_DECODE_NS;
         MediaExtractor extractor=new MediaExtractor();
         MediaCodec codec=null;
         try {
+            report(progress,"音声トラックを確認しています…");
             extractor.setDataSource(file.getAbsolutePath());
             int chosen=-1;
             MediaFormat format=null;
             for(int i=0;i<extractor.getTrackCount();i++) {
                 MediaFormat f=extractor.getTrackFormat(i);
                 String mime=f.getString(MediaFormat.KEY_MIME);
-                if(mime!=null && mime.startsWith("audio/")) {chosen=i;format=f;break;}
+                if(MediaImportPolicy.isAudio(mime)) {chosen=i;format=f;break;}
             }
             if(chosen<0)throw new IllegalArgumentException("このファイルには音声トラックがありません。");
             extractor.selectTrack(chosen);
             String mime=format.getString(MediaFormat.KEY_MIME);
-            codec=MediaCodec.createDecoderByType(mime);
+            if(format.containsKey(MediaFormat.KEY_DURATION)){
+                String durationError=MediaImportPolicy.checkDuration(format.getLong(MediaFormat.KEY_DURATION));
+                if(durationError!=null)throw new IllegalArgumentException(durationError);
+            }
+            try{codec=MediaCodec.createDecoderByType(mime);}
+            catch(Exception unsupported){throw new IllegalArgumentException(MediaImportPolicy.decoderError(mime),unsupported);}
+            report(progress,"音声をデコードしています…");
             codec.configure(format,null,null,0);
             codec.start();
             int rate=format.containsKey(MediaFormat.KEY_SAMPLE_RATE)?format.getInteger(MediaFormat.KEY_SAMPLE_RATE):44100;
@@ -192,6 +210,7 @@ final class AudioPitchAnalyzer {
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
             int idle=0;
             while(!outputEnd) {
+                checkStop(deadline);
                 if(!inputEnd) {
                     int idx=codec.dequeueInputBuffer(10000);
                     if(idx>=0) {
@@ -238,11 +257,15 @@ final class AudioPitchAnalyzer {
                     codec.releaseOutputBuffer(out,false);
                     if((info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0)outputEnd=true;
                 } else if(++idle>15000)throw new IllegalStateException("音声デコードが停止しました。");
-                if(frameCount>rate*60L*12)break; // 12分まで
+                if(frameCount>rate*60L*12)throw new IllegalArgumentException(
+                    "曲が長すぎます。現在の解析上限は12分です。");
             }
             long decodedMs=Math.max(1000,(long)(frameCount*1000.0/rate));
             if(durationMs<=0 || durationMs>decodedMs+2000)durationMs=decodedMs;
-            return analysis.finish(durationMs);
+            report(progress,"音階・リズムを解析しています…");
+            Result result=analysis.finish(durationMs);
+            report(progress,"譜面を準備しています…");
+            return result;
         } finally {
             if(codec!=null){try{codec.stop();}catch(Exception ignored){}codec.release();}
             extractor.release();

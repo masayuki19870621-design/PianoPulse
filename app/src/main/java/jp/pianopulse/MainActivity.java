@@ -39,6 +39,7 @@ public final class MainActivity extends Activity {
     private static final int PICK_MEDIA=301, PICK_BACKGROUND=302, PICK_LAYER_PACK=303,
         EXPORT_BACKUP=304, IMPORT_BACKUP=305;
     private final ExecutorService importWorker=Executors.newSingleThreadExecutor();
+    private volatile boolean importCancelled;
     private File importedFile;
     private String importedTitle="取り込んだ曲";
     private java.util.List<Chart.DetectedPitch> importedPitches;
@@ -374,8 +375,10 @@ public final class MainActivity extends Activity {
         String label=fileLabel(uri);
         ProgressDialog dialog=new ProgressDialog(this);
         dialog.setIndeterminate(true);
+        importCancelled=false;
         dialog.setCancelable(false);
-        dialog.setMessage("音声のリズム・音階を解析しています…");
+        dialog.setButton(ProgressDialog.BUTTON_NEGATIVE,"キャンセル",(d,w)->{importCancelled=true;});
+        dialog.setMessage("ファイルを読み込んでいます…");
         dialog.show();
         importWorker.execute(()->{
             File staged=null;
@@ -395,7 +398,9 @@ public final class MainActivity extends Activity {
                     long length=0;int n;
                     while((n=in.read(buffer))!=-1) {
                         length+=n;
-                        if(length>512L*1024*1024)throw new IOException("ファイルは512MB以下にしてください。");
+                        String sizeError=MediaImportPolicy.checkSize(length);
+                        if(sizeError!=null)throw new IOException(sizeError);
+                        if(importCancelled)throw new java.util.concurrent.CancellationException();
                         out.write(buffer,0,n);
                         digest.update(buffer,0,n);
                     }
@@ -404,10 +409,14 @@ public final class MainActivity extends Activity {
                 for(byte b:digest.digest())
                     hash.append(String.format(Locale.US,"%02x",b&0xff));
                 final String mediaHash=hash.toString();
-                AudioPitchAnalyzer.Result analyzed=AudioPitchAnalyzer.analyze(staged);
+                if(importCancelled)throw new java.util.concurrent.CancellationException();
+                AudioPitchAnalyzer.Result analyzed=AudioPitchAnalyzer.analyze(staged,
+                    stage->runOnUiThread(()->{if(!importCancelled&&dialog.isShowing())dialog.setMessage(stage);}));
+                if(importCancelled)throw new java.util.concurrent.CancellationException();
                 final File ready=staged;
                 runOnUiThread(()->{
                     dialog.dismiss();
+                    if(importCancelled){ready.delete();return;}
                     closeSoundtrack();
                     if(importedFile!=null && !importedFile.equals(ready))importedFile.delete();
                     importedFile=ready;
@@ -422,10 +431,12 @@ public final class MainActivity extends Activity {
                 });
             } catch(Exception error) {
                 if(staged!=null)staged.delete();
-                final String message=error.getMessage()==null?error.getClass().getSimpleName():error.getMessage();
+                final boolean cancelled=importCancelled || error instanceof java.util.concurrent.CancellationException;
+                final String message=MediaImportPolicy.explain(error);
                 runOnUiThread(()->{
                     dialog.dismiss();
-                    new AlertDialog.Builder(this).setTitle("解析できませんでした")
+                    if(cancelled)return;
+                    new AlertDialog.Builder(this).setTitle("取り込みを完了できませんでした")
                         .setMessage(message+"\n\n音声入りMP4（AAC）やMP3で試してください。")
                         .setPositiveButton("OK",null).show();
                 });
