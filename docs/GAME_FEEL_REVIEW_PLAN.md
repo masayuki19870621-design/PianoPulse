@@ -1,0 +1,89 @@
+# PianoPulse — Game Feel Review and Development Plan (2026-12-04)
+
+Source snapshot: main @ 274c218a8315b2e89046e53c3d95250bb50c94ed (v2.16.1). This is a **code review and implementation roadmap**, not an on-device playtest.
+
+## Product vision
+
+A landscape 11-inch Android piano rhythm game where **the music feels played by the user's own fingers**. Atmospheric original art, low-latency natural keys, rhythmically convincing arrangement, and users' own audio/video remain core. Visual quality is not a substitute for gameplay.
+
+## Verified source review
+
+| Area | Relevant code | Confirmed implementation | Shortfall |
+|---|---|---|---|
+| Imported chart | `AudioPitchAnalyzer`, `AudioEventExtractor`, `ImportedChartBuilder` | pitch/onset strength, limited two-pitch detection, difficulty by gap/confidence/chord/HOLD | imported tempo only displayed, no bar/phrase model, no waveform-conditioned arrangement, no reachability constraint |
+| Input/judgment | `Chart`, `MainActivity.PulseView`, `KeyboardViewport` | per-pointer presses/releases, 55/100/155 ms hit windows, HOLD/SLIDE judgment, 24/12 or two-row layout | no on-device audio-onset latency measurement or per-note finger travel planning |
+| Piano audio | `PianoSoundBank`, `SampleLoadTracker`, `build_real_piano.py` | recorded 24 keys × 2 velocity layers, fallback sampler, initial volume balance | actual device tone and original media/music mix unverified |
+| Visual | `StageRenderer`, `NoteSkin`, `ScenicBackdrop`, `StageHud` | responsive keys, low-glare visual effects, layered background | background motion driven mainly by elapsed time, not musical section |
+| Outcomes | `Chart`, `ResultPresentation`, `MainActivity` | judgments, combo, S–D grade, self-best, replay | no persistent full-combo goal, phrase miss heatmap, A/B score delta, section practice |
+| Songs | `Chart` | three bundled charts, one hardcoded synthetic arrangement | no authored, playable flagship original recording with manually directed dynamics |
+
+### Root cause of poor replay feel
+
+The pipeline detects a collection of note candidates and equates confidence/density with fun. It does not distinguish *musical salience* from mere detectability. A rhythmic phrase requires confident beats, tasteful omission, local rests, movement budgeting, and dynamics; blindly filling detected slots produces either sparse arbitrary pitches or physically awkward bursts.
+
+Analyzer limitations must be surfaced rather than hidden: current FFT cannot reliably separate full mixes, identify chorus boundaries, reconstruct original piano voices, or know exact harmony. No algorithm should fabricate extra harmonic notes from uncertain detection.
+
+## Prioritized delivery
+
+### P0-A (implement now): musical, feasible imported arrangements
+
+- Add a deterministic, conservative **pulse-confidence estimator** from stable note onsets; weak pulse => use original event times (never false quantization).
+- Use analyzed waveform only as a **relative local-energy hint**, not an asserted chorus classifier.
+- Preserve strong melodic onsets; drop doubtful offbeat spikes; prefer recognisable repeated rhythmic motifs without inventing notes.
+- Make EASY deliberate single-note melody with rests and small reach; NORMAL moderately expressive with verified 2-note chords/HOLD; HARD denser but controlled, never a note flood.
+- Apply same-hand sequential-leap budgets, brief timing gates, chord span/consistency limits, duplicate-key safety and HOLD overlap checks.
+- Keep any manually edited chart unchanged: `PPEDIT2`/`PPEDIT3` serialization and SHA-keyed saved chart overrides stay exactly as before.
+- Generate on the import worker where possible, no extra rendering-frame CPU cost. Use bounded O(n²) loops on at most 1400 detected events only for rare clip checks; improve if profiling shows overhead.
+- Do not add speculative automatic SLIDEs until real finger-path and groove tests prove they are desirable.
+
+### P0-B: audio/tactile feel (next)
+
+- Instrument input MotionEvent timestamp -> SoundPool.play request, audio onset via external capture or audio loopback (not frame timing alone).
+- Tune audible piano vs imported media gain, record on speaker and headphones; protect against clipping and late fallback sound loading.
+- Guarantee per-pointer note response and avoid duplicate hit effects from the same touch.
+- Introduce subtle sustained quality feedback for perfect TAP/HOLD completion rather than brightness explosions.
+
+### P1: 24-key ergonomics
+
+- Test 12 compact, 24 compact, and 24 stacked on actual 11-inch device.
+- Match reach envelopes to hand size and screen corners; add non-invasive upcoming-key landing guides; avoid covering the notes.
+- Validate true black-key tap geometry and gesture conflicts; no phantom presses on invisible virtual gaps.
+
+### P1: original flagship song
+
+- Compose **one original, fully authorized piano performance** with intro -> refrain -> climax -> release, first as a reusable score/MIDI skeleton.
+- Arrange by hand at EASY/NORMAL/HARD; export a high-quality recording from a real piano/sample library with documented rights.
+- Track exact intended audio note-on times and compare them against auto-generated imports, but do **not** call a synthesizer scratch track a production master.
+- Prioritize this fixture over adding dozens of songs. Do not imitate DEEMO II recordings/assets.
+
+### P2: musical scene, practice, goals
+
+- Use light smoothed RMS and authored sections for ambient background intensity (no affecting note readability, with quality gate).
+- Per-song FC/AP status, misses by phrase, personal-best delta, restart from bar/phrase with clear time-seek behavior.
+- No monetization or unrelated progression systems.
+
+## Regression and playtest protocol
+
+**Automated** (baseline vs candidate for same fixtures in 12/24):
+1. No fabricated notes: all generated keys/times must derive from credible detected pitches, within media duration.
+2. Original unsnapped timings preserved when pulse evidence is weak; tiny quantization only when rhythm evidence strong.
+3. No duplicate same-key onset under 80ms, no impossible immediate long leaps for EASY/NORMAL, bounded chord size and span.
+4. Intro/outro quieter regions not densely filled; strong melody and rests retained; original performance clip errors do not corrupt waveform input.
+5. 12/24 editor roundtrip, saved chart override, import, scored HOLD/SLIDE and old built-in charts retain behavior.
+6. CI Java unit tests, SDK 35 build, manifest/asset verification, optional Android emulator screenshot smoke (not physical playability validation).
+
+**11-inch real-device** (pending user test):
+- Same song, same headphones/volume and table position; 3 attempts on both versions, EASY and NORMAL, 12 and 24 keys.
+- Compare taps/key, jumps > 8 semitones under 250ms, accidental touches/overlaps, Perfect/Great/Good/Miss rates, FPS and p95 frame time, inferred touch-to-sound delay, original-vs-piano level.
+- Subjective 1–5: piano performance feeling, readable chart, tactility, tasteful scene response, willingness to replay. Seek >=4/5 for piano feel and willingness to voluntarily retry; **these are goals, not measured facts**.
+- Preserve clips/screenshots and file hash to reproduce misses. Escalate any regression before adding features.
+
+## Shipping and traceability
+
+Each functional change has a specific Git commit, unit-test assertion, and CI run. APK passing CI means package integrity, not fun. Signing is still ephemeral for CI unless a persistent keystore secret is configured; backing up app preferences/edited charts before uninstall is required. Media is not included in preferences backup.
+
+## Status
+
+- Code audit and plan: documented.
+- P0-A: implementation to follow in a separate commit.
+- P0-B/P1/P2, polished original song, physical tablet audio/graphics playtest: **not yet implemented or validated**.
