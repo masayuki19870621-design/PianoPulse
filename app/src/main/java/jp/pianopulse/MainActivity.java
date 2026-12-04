@@ -1344,8 +1344,12 @@ public final class MainActivity extends Activity {
                     c.drawColor(0xd9111a29);
                     center(c,"一時停止",h*.42f,30*dp,INK);
                     float bw=Math.min(w*.40f,320*dp);
-                    button(c,primary,(w-bw)/2,h*.50f,bw,49*dp,"つづける",true);
-                    button(c,secondary,(w-bw)/2,h*.50f+59*dp,bw,47*dp,"曲選択へ",false);
+                    float top=h*.455f;
+                    button(c,primary,(w-bw)/2,top,bw,49*dp,"つづける",true);
+                    button(c,secondary,(w-bw)/2,top+57*dp,bw,47*dp,
+                        "曲選択へ",false);
+                    button(c,volumeButton,(w-bw)/2,top+114*dp,bw,45*dp,
+                        "音量バランス",false);
                 }
                 if(mode==1 || mode==2) postInvalidateOnAnimation();
             }
@@ -1380,7 +1384,9 @@ public final class MainActivity extends Activity {
                 left(c,"0"+(i+1),x+13*dp,y+row*.52f,13*dp,MINT);
                 left(c,Chart.TITLES[id],x+43*dp,y+row*.50f,17*dp,INK);
                 left(c,Chart.LEVELS[id],x+43*dp,y+row*.77f,10*dp,SUB);
-                int best=id==FlagshipSong.SONG_ID?0:prefs.getInt("best"+i,0);
+                int best=id==FlagshipSong.SONG_ID?
+                    prefs.getInt("best-original-moonlake-"+flagshipDifficulty+"-"+keyboardKeys,0):
+                    prefs.getInt("best"+i,0);
                 right(c,best>0?String.format(java.util.Locale.US,"%,d",best):"▶",
                     x+available-14*dp,y+row*.61f,13*dp,GOLD);
             }
@@ -1429,7 +1435,9 @@ public final class MainActivity extends Activity {
                 Math.min(18*dp,height*.28f),INK,Paint.Align.LEFT,true);
             left(c,Chart.LEVELS[songId],x+66*dp,y+height*.76f,
                 10.5f*dp,0xffb6c1c4);
-            int best=songId==FlagshipSong.SONG_ID?0:prefs.getInt("best"+index,0);
+            int best=songId==FlagshipSong.SONG_ID?
+                prefs.getInt("best-original-moonlake-"+flagshipDifficulty+"-"+keyboardKeys,0):
+                prefs.getInt("best"+index,0);
             if(best>0){
                 right(c,String.format(java.util.Locale.US,"BEST  %,d",best),
                     x+width-27*dp,y+height*.72f,10.5f*dp,GOLD);
@@ -1656,6 +1664,12 @@ public final class MainActivity extends Activity {
                 if(fill>0)
                     rr(c,x,y+9*dp,x+fill,y+13*dp,1.5f*dp,colors[i]);
             }
+            String goal=PerformanceGoals.completedLabel(
+                currentFullCombo,currentAllPerfect);
+            left(c,goal,x,h*.682f,12*dp,currentFullCombo?GOLD:SUB);
+            left(c,PerformanceGoals.personalBestDelta(previousBestScore,
+                chart.score()),x,h*.728f,11*dp,
+                newBest?MINT:SUB);
             float buttonY=h*.762f,buttonH=Math.min(45*dp,h*.075f);
             button(c,primary,x,buttonY,bw,buttonH,"もう一度演奏",true);
             button(c,secondary,x,buttonY+buttonH+10*dp,bw,buttonH,
@@ -1785,9 +1799,12 @@ public final class MainActivity extends Activity {
                 label(c,names[i],xx,y+26*dp,10*dp,SUB,Paint.Align.CENTER,false);
                 label(c,""+totals[i],xx,y+52*dp,19*dp,INK,Paint.Align.CENTER,false);
             }
-            center(c,"最大コンボ  "+chart.bestCombo,y+102*dp,14*dp,MINT);
-            button(c,primary,x,y+118*dp,w-2*x,46*dp,"もう一度",true);
-            button(c,secondary,x,y+173*dp,w-2*x,46*dp,"曲選択へ",false);
+            center(c,"最大コンボ  "+chart.bestCombo,y+93*dp,13*dp,MINT);
+            center(c,PerformanceGoals.completedLabel(
+                currentFullCombo,currentAllPerfect),y+121*dp,12*dp,
+                currentFullCombo?GOLD:SUB);
+            button(c,primary,x,y+138*dp,w-2*x,46*dp,"もう一度",true);
+            button(c,secondary,x,y+193*dp,w-2*x,46*dp,"曲選択へ",false);
         }
 
         private int keyFor(MotionEvent event,int index){
@@ -2019,8 +2036,14 @@ public final class MainActivity extends Activity {
                     invalidate();
                 }
             } else if(mode==3 || mode==4){
-                if(primary.contains(x,y)){if(mode==3){if(song==3)beginImported();else begin(song);}else resume();}
-                else if(secondary.contains(x,y))menu();
+                if(mode==4 && volumeButton.contains(x,y)){
+                    MainActivity.this.showAudioBalanceDialog();
+                    return true;
+                }
+                if(primary.contains(x,y)){
+                    if(mode==3){if(song==3)beginImported();else begin(song);}
+                    else resume();
+                }else if(secondary.contains(x,y))menu();
             }
             performClick();
             return true;
