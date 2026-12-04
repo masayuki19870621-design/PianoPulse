@@ -77,8 +77,8 @@ final class ExternalMelodyPack {
             if(lines.length<3)throw new IOException("ノーツが入っていません: "+name);
             if(!lines[1].equals(Long.toString(declared)))
                 throw new IOException("譜面の音声長が一致しません: "+name);
-            String adapted=lines[0]+"\\n"+importedDuration+"\\n"+lines[2]+
-                (lines.length==4?"\\n"+lines[3]:"");
+            String adapted=lines[0]+"\n"+importedDuration+"\n"+lines[2]+
+                (lines.length==4?"\n"+lines[3]:"");
             try{
                 result.put(difficulty,EditableChart.decode(adapted,
                     importedDuration,keys));
