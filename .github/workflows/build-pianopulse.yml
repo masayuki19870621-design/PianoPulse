@@ -131,7 +131,11 @@ jobs:
             sleep 4
             adb exec-out screencap -p > preview-screenshots/03-play.png
             adb shell uiautomator dump /sdcard/pianopulse-ui.xml >/dev/null 2>&1 || true
-            adb shell cat /sdcard/pianopulse-ui.xml > preview-screenshots/03-play-ui.xml || true
+            adb shell cat /sdcard/pianopulse-ui.xml > preview-screenshots/03-play-ui.xml
+            grep -q 'PianoPulse 演奏中' preview-screenshots/03-play-ui.xml
+            adb shell input tap 325 930
+            adb shell input swipe 450 930 730 930 250
+            adb shell pidof jp.pianopulse
             # Center of the rendered 80px pause diamond, with expanded hit area.
             adb shell input tap 1535 60
             sleep 2

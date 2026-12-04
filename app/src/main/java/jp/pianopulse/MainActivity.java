@@ -942,7 +942,7 @@ public final class MainActivity extends Activity {
                     int n=AudioBalance.clamp(progress);
                     label.setText(names[which]+"  "+n+"%");
                     if(which==0){
-                        game.pianoPercent=n;
+                        game.setPianoPercent(n);
                         settings.edit().putInt("pianoPercent",n).apply();
                     }else{
                         game.backingPercent=n;
@@ -1201,6 +1201,7 @@ public final class MainActivity extends Activity {
         int importedDifficulty=ImportedChartBuilder.NORMAL;
         int flagshipDifficulty=ImportedChartBuilder.NORMAL;
         int pianoPercent=100,backingPercent=100;
+        float pianoGain=1f;
         int previousBestScore=0;
         boolean currentFullCombo,currentAllPerfect,everFullCombo,everAllPerfect;
         int feedbackScoredType=Chart.Note.TAP;
@@ -1239,7 +1240,7 @@ public final class MainActivity extends Activity {
             stackedKeyboard=prefs.getBoolean("stackedKeyboard",false);
             showFps=prefs.getBoolean("showFps",false);
             autoQuality=prefs.getBoolean("autoQuality",true);
-            pianoPercent=AudioBalance.clamp(prefs.getInt("pianoPercent",100));
+            setPianoPercent(prefs.getInt("pianoPercent",100));
             backingPercent=AudioBalance.clamp(prefs.getInt("backingPercent",100));
             flagshipDifficulty=prefs.getInt("flagshipDifficulty",ImportedChartBuilder.NORMAL);
             if(flagshipDifficulty<0||flagshipDifficulty>2)
@@ -1258,9 +1259,13 @@ public final class MainActivity extends Activity {
             });
         }
 
+        void setPianoPercent(int value) {
+            pianoPercent=AudioBalance.clamp(value);
+            pianoGain=AudioBalance.pianoGain(pianoPercent);
+        }
         void play(int key,float volume,float rate) {
             if(soundBank.play(key,
-                volume*AudioBalance.pianoGain(pianoPercent),rate))return;
+                volume*pianoGain,rate))return;
             long now=SystemClock.uptimeMillis();
             if(now-lastAudioWarning>7000) {
                 lastAudioWarning=now;
@@ -1295,7 +1300,7 @@ public final class MainActivity extends Activity {
             stackedKeyboard=prefs.getBoolean("stackedKeyboard",false);
             showFps=prefs.getBoolean("showFps",false);
             autoQuality=prefs.getBoolean("autoQuality",true);
-            pianoPercent=AudioBalance.clamp(prefs.getInt("pianoPercent",100));
+            setPianoPercent(prefs.getInt("pianoPercent",100));
             backingPercent=AudioBalance.clamp(prefs.getInt("backingPercent",100));
             practiceTempoPercent=PracticeTempo.normalize(
                 prefs.getInt("practiceTempo",PracticeTempo.ORIGINAL));
