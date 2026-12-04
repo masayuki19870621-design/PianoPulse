@@ -53,17 +53,25 @@ final class ImportedChartBuilder {
     static List<Chart.Note> build(List<Chart.DetectedPitch> detected,long duration,int difficulty,int keys) {
         return build(detected,duration,difficulty,keys,null);
     }
-    /** Waveform is a relative loudness hint, not a claim of chorus detection. */
+    /** Legacy generation (including its prior edited-chart ID semantics). */
     static List<Chart.Note> build(List<Chart.DetectedPitch> detected,long duration,
                                   int difficulty,int keys,float[] waveform) {
+        return build(detected,duration,difficulty,keys,waveform,false);
+    }
+    /** Waveform is a loudness hint; melodyOnly is an explicit user option. */
+    static List<Chart.Note> build(List<Chart.DetectedPitch> detected,long duration,
+                                  int difficulty,int keys,float[] waveform,
+                                  boolean melodyOnly) {
         PianoKeys.validate(keys);
         if(!valid(difficulty))throw new IllegalArgumentException("invalid difficulty");
         if(detected==null || duration<=0)throw new IllegalArgumentException("no detections");
+        List<Chart.DetectedPitch> material=melodyOnly?
+            MelodyOnlyFilter.only(detected):detected;
         if(difficulty==START || difficulty==BEGINNER)
-            return simplifyEasy(build(detected,duration,EASY,keys,waveform),difficulty);
+            return simplifyEasy(build(material,duration,EASY,keys,waveform,false),difficulty);
         // At a simultaneous onset, MIDI ascending is NOT melody ordering:
         // EASY used to choose the bass note and discard the actual lead.
-        ArrayList<Chart.DetectedPitch> events=MelodyLeadSelector.order(detected);
+        ArrayList<Chart.DetectedPitch> events=MelodyLeadSelector.order(material);
         final long minGap=difficulty==EASY?350:difficulty==NORMAL?175:
             difficulty==ADVANCED?140:110;
         final double threshold=difficulty==EASY?.40:difficulty==NORMAL?.25:

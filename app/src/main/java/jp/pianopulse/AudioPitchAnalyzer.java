@@ -25,11 +25,14 @@ final class AudioPitchAnalyzer {
         final int bpm;
         final float[] waveform;
         final boolean melodyTracked;
+        final double sourcePeak,sourceRms;
         Result(List<Chart.DetectedPitch> pitches,long durationMs,int bpm,
-               float[] waveform,boolean melodyTracked){
+               float[] waveform,boolean melodyTracked,
+               double sourcePeak,double sourceRms){
             this.pitches=pitches;this.durationMs=durationMs;
             this.bpm=bpm;this.waveform=waveform;
             this.melodyTracked=melodyTracked;
+            this.sourcePeak=sourcePeak;this.sourceRms=sourceRms;
         }
     }
     private static final class Frame {
@@ -50,9 +53,13 @@ final class AudioPitchAnalyzer {
         private final List<Frame> frames=new ArrayList<>();
         private final List<PianoMelodyExtractor.Frame> melodyFrames=new ArrayList<>();
         private final double rate;
-        private double lastRms;
+        private double lastRms,peakValue,totalEnergy;
+        private long samplesSeen;
         Spectral(double rate) { this.rate=rate; }
         void push(float value) {
+            peakValue=Math.max(peakValue,Math.abs(value));
+            totalEnergy+=value*value;
+            samplesSeen++;
             samples[pos++]=value;
             if(pos==SIZE)pos=0;
             if(filled<SIZE)filled++;
@@ -168,6 +175,9 @@ final class AudioPitchAnalyzer {
             boolean tracked=PianoMelodyExtractor.usable(melody,legacy);
             List<Chart.DetectedPitch> notes=tracked?
                 PianoMelodyExtractor.withOptionalChords(melody,legacy):legacy;
+            // Even when fine-pitch tracking is unusable, a high-confidence
+            // monophonic line can still be built from legacy detections at
+            // the chart-generation stage, without pretending they are stems.
             if(notes.size()<3)throw new IllegalArgumentException(
                 "主旋律の音階を十分に検出できませんでした。");
             // BPMは表示用の簡易推定。音符の実時刻は変更しない。
@@ -193,7 +203,8 @@ final class AudioPitchAnalyzer {
             float[] envelope=WaveformEnvelope.fromRms(
                 times,amplitudes,durationMs,Math.max(512,Math.min(WaveformEnvelope.BINS,
                     (int)((durationMs+19)/20))));
-            return new Result(notes,durationMs,bpm,envelope,tracked);
+            return new Result(notes,durationMs,bpm,envelope,tracked,
+                peakValue,samplesSeen>0?Math.sqrt(totalEnergy/samplesSeen):0);
         }
     }
     static Result analyze(File file) throws Exception {
