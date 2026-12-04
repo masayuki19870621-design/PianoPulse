@@ -42,8 +42,12 @@ final class EditableChart {
     }
     static EditableChart generated(List<Chart.DetectedPitch> detected,long durationMs,
                                    int difficulty,int keyboardKeys){
+        return generated(detected,durationMs,difficulty,keyboardKeys,null);
+    }
+    static EditableChart generated(List<Chart.DetectedPitch> detected,long durationMs,
+                                   int difficulty,int keyboardKeys,float[] waveform){
         EditableChart edit=new EditableChart(durationMs,keyboardKeys);
-        List<Chart.Note> notes=ImportedChartBuilder.build(detected,durationMs,difficulty,keyboardKeys);
+        List<Chart.Note> notes=ImportedChartBuilder.build(detected,durationMs,difficulty,keyboardKeys,waveform);
         for(Chart.Note note:notes){
             long start=note.at-Chart.LEAD, length=note.until-note.at;
             if(start<0 || start>=durationMs)continue;

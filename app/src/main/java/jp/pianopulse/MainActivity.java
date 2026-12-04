@@ -452,7 +452,7 @@ public final class MainActivity extends Activity {
         }
         if(chart==null)
             chart=EditableChart.generated(importedPitches,importedDuration,difficulty,
-                game==null?12:game.keyboardKeys);
+                game==null?12:game.keyboardKeys,importedWaveform);
         importedEdits[difficulty]=chart;
         return chart;
     }
@@ -463,7 +463,8 @@ public final class MainActivity extends Activity {
     }
     private void resetEdits(int difficulty){
         importedEdits[difficulty]=EditableChart.generated(
-            importedPitches,importedDuration,difficulty,game.keyboardKeys);
+            importedPitches,importedDuration,difficulty,game.keyboardKeys,
+            importedWaveform);
         getSharedPreferences("pulse",MODE_PRIVATE).edit()
             .remove(editedKey(difficulty)).apply();
     }
