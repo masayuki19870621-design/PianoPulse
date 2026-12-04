@@ -950,10 +950,13 @@ public final class MainActivity extends Activity {
                         game.backingPercent=n;
                         settings.edit().putInt("backingPercent",n).apply();
                         if(soundtrack!=null){
-                            float gain=AudioBalance.mediaGain(n,
-                                game.song==FlagshipSong.SONG_ID);
-                            try{soundtrack.setVolume(gain,gain);}
-                            catch(IllegalStateException ignored){}
+                            if(game.song==3)game.updateImportedMix(true);
+                            else {
+                                float gain=AudioBalance.mediaGain(n,
+                                    game.song==FlagshipSong.SONG_ID);
+                                try{soundtrack.setVolume(gain,gain);}
+                                catch(IllegalStateException ignored){}
+                            }
                         }
                     }
                 }
@@ -971,10 +974,24 @@ public final class MainActivity extends Activity {
             settings.edit().putBoolean("rhythmSoundMode",enabled).apply();
         });
         panel.addView(modeToggle);
+        if(game.song==3){
+            CheckBox toggle=new CheckBox(this);
+            toggle.setText("動画・音声の演奏感UP：押したピアノ音を強調");
+            toggle.setTextColor(0xffe7d6ad);
+            toggle.setChecked(game.importedPerformanceMode);
+            toggle.setOnCheckedChangeListener((button,enabled)->{
+                game.importedPerformanceMode=enabled;
+                settings.edit().putBoolean("importedPerformanceMode",enabled).apply();
+                game.updateImportedMix(true);
+            });
+            panel.addView(toggle);
+        }
         TextView note=new TextView(this);
-        note.setText("OFF：演奏重視（自由に演奏）\n"+
-            "ON：リズム重視（判定外の音を約27%に抑える）\n"+
-            "どちらも押した鍵盤の実際の音階が鳴ります。");
+        note.setText("リズム重視ON：判定外の打鍵音を約27%に抑える\n"+
+            (game.song==3?
+             "演奏感UP：元動画音を約63%に抑え、正しい打鍵を強調。\n"+
+             "元音源のメロディーは分離しません。\n":"")+
+            "押した鍵盤の実際の音階が鳴ります。");
         note.setTextColor(0xffb7c9c7);
         note.setTextSize(12);
         panel.addView(note);
@@ -1068,8 +1085,9 @@ public final class MainActivity extends Activity {
                 return true;
             });
             soundtrack.prepare();
-            float gain=AudioBalance.mediaGain(
-                game==null?100:game.backingPercent,false);
+            float gain=ImportedPerformanceMix.mediaGain(
+                game==null?100:game.backingPercent,
+                game==null||game.importedPerformanceMode,-1L);
             soundtrack.setVolume(gain,gain);
             videoWidth=soundtrack.getVideoWidth();
             videoHeight=soundtrack.getVideoHeight();
@@ -1219,7 +1237,9 @@ public final class MainActivity extends Activity {
         int importedDifficulty=ImportedChartBuilder.NORMAL;
         int flagshipDifficulty=ImportedChartBuilder.NORMAL;
         int pianoPercent=100,backingPercent=100;
-        boolean rhythmSoundMode;
+        boolean rhythmSoundMode,importedPerformanceMode;
+        long importedHitAt=-10000000L,lastImportedMixAt=-10000000L;
+        float lastImportedMixGain=-1f;
         int previousBestScore=0;
         boolean currentFullCombo,currentAllPerfect,everFullCombo,everAllPerfect;
         int feedbackScoredType=Chart.Note.TAP;
@@ -1261,6 +1281,7 @@ public final class MainActivity extends Activity {
             pianoPercent=AudioBalance.clamp(prefs.getInt("pianoPercent",100));
             backingPercent=AudioBalance.clamp(prefs.getInt("backingPercent",100));
             rhythmSoundMode=prefs.getBoolean("rhythmSoundMode",false);
+            importedPerformanceMode=prefs.getBoolean("importedPerformanceMode",true);
             flagshipDifficulty=prefs.getInt("flagshipDifficulty",ImportedChartBuilder.NORMAL);
             if(flagshipDifficulty<0||flagshipDifficulty>2)
                 flagshipDifficulty=ImportedChartBuilder.NORMAL;
@@ -1317,12 +1338,26 @@ public final class MainActivity extends Activity {
             autoQuality=prefs.getBoolean("autoQuality",true);
             pianoPercent=AudioBalance.clamp(prefs.getInt("pianoPercent",100));
             backingPercent=AudioBalance.clamp(prefs.getInt("backingPercent",100));
+            importedPerformanceMode=prefs.getBoolean("importedPerformanceMode",true);
             practiceTempoPercent=PracticeTempo.normalize(
                 prefs.getInt("practiceTempo",PracticeTempo.ORIGINAL));
             resetPerformance();
             invalidate();
         }
         boolean lowDetail(){return autoQuality && renderQuality.reduced();}
+        void updateImportedMix(boolean force){
+            if(song!=3||soundtrack==null||soundtrackFailed)return;
+            long now=SystemClock.uptimeMillis();
+            if(!force && now-lastImportedMixAt<35)return;
+            float target=ImportedPerformanceMix.mediaGain(backingPercent,
+                importedPerformanceMode,now-importedHitAt);
+            if(!force && Math.abs(target-lastImportedMixGain)<.005f)return;
+            try{
+                soundtrack.setVolume(target,target);
+                lastImportedMixGain=target;
+                lastImportedMixAt=now;
+            }catch(IllegalStateException ignored){}
+        }
         void silence() { soundBank.stopAll(); }
         void menu() {
             practiceMode=false;mediaSeeking=false;
@@ -1462,6 +1497,9 @@ public final class MainActivity extends Activity {
             if(importedPitches==null || importedPitches.isEmpty())return;
             if(!prepareSoundtrack()){menu();return;}
             clear();resetPerformance();song=3;
+            importedHitAt=-10000000L;lastImportedMixAt=-10000000L;
+            lastImportedMixGain=-1f;
+            updateImportedMix(true);
             chart=new Chart(getEdits(importedDifficulty));
             nextBeat=0;feedbackAt=-10000;feedback=0;
             feedbackScoredType=Chart.Note.TAP;
@@ -1652,6 +1690,7 @@ public final class MainActivity extends Activity {
                             soundtrackFailed=true;videoFrameReady=false;
                         }
                     }
+                    if(song==3)updateImportedMix(false);
                     int judgedBefore=chart.perfect+chart.great+chart.good;
                     int missedNow=chart.advance(t-scoredOffset());
                     if(missedNow>0){
@@ -2085,7 +2124,8 @@ public final class MainActivity extends Activity {
                 FlagshipSong.sceneDim(t,backgroundDim):backgroundDim;
             stage.draw(c,w,h,margin,fieldTop,line,keysBottom,dp,t,chart,active,flash,
                 visualSpeed,effects,sceneDim,mode==2,usingVideoFrame(),
-                keyCount,twoRows,lowDetail(),noteSize);
+                keyCount,twoRows,lowDetail(),noteSize,
+                mode==1 && song==3 && importedPerformanceMode);
             String level=mode==2?"PIANO PRACTICE":
                 song==3?ImportedChartBuilder.NAMES[importedDifficulty]:
                 song==FlagshipSong.SONG_ID?
@@ -2216,8 +2256,14 @@ public final class MainActivity extends Activity {
             // Evaluate the actual touched key before selecting its volume.
             int hit=0;
             if(mode==1)hit=chart.press(id,k,inputTime(event)-scoredOffset());
-            float gain=mode==1 && rhythmSoundMode && hit<=0?.23f:.86f;
+            boolean performance=mode==1 && song==3 && importedPerformanceMode;
+            float gain=ImportedPerformanceMix.pianoVelocity(
+                hit,performance,mode==1&&rhythmSoundMode);
             play(k,gain,1f);
+            if(performance && hit>0){
+                importedHitAt=SystemClock.uptimeMillis();
+                updateImportedMix(true);
+            }
             flash[k]=event.getEventTime()+VisualMotion.HIT_MS;
             if(mode==1 && hit>0){
                 feedback=hit;feedbackAt=now();
@@ -2245,7 +2291,11 @@ public final class MainActivity extends Activity {
                 // A verified slide destination sounds once; freeplay remains
                 // continuous as the finger moves.
                 if(next>=0 && (mode==2||arrived)){
-                    play(next,arrived?.69f:.52f,1f);
+                    play(next,arrived?.79f:.52f,1f);
+                    if(arrived && song==3 && importedPerformanceMode){
+                        importedHitAt=SystemClock.uptimeMillis();
+                        updateImportedMix(true);
+                    }
                     flash[next]=event.getEventTime()+VisualMotion.HIT_MS;
                 }
             }

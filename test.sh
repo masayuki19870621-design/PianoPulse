@@ -10,6 +10,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT" \
   app/src/main/java/jp/pianopulse/PracticeTempo.java \
   app/src/main/java/jp/pianopulse/PerformanceGoals.java \
   app/src/main/java/jp/pianopulse/AudioBalance.java \
+  app/src/main/java/jp/pianopulse/ImportedPerformanceMix.java \
   app/src/main/java/jp/pianopulse/PerformanceFeedback.java \
   app/src/main/java/jp/pianopulse/PianoKeys.java \
   app/src/main/java/jp/pianopulse/KeyboardViewport.java \
@@ -45,7 +46,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT" \
   tests/MediaImportPolicyTest.java tests/ImportCancellationTest.java \
   tests/FlagshipSongTest.java tests/PerformanceGoalsTest.java \
   tests/PracticeRangeTest.java tests/PracticeTempoTest.java \
-  tests/AudioBalanceTest.java tests/PerformanceFeedbackTest.java
+  tests/AudioBalanceTest.java tests/ImportedPerformanceMixTest.java tests/PerformanceFeedbackTest.java
 java -cp "$OUT" jp.pianopulse.ChartTest
 java -cp "$OUT" jp.pianopulse.StageSettingsTest
 java -cp "$OUT" jp.pianopulse.GestureTest
@@ -74,6 +75,7 @@ java -cp "$OUT" jp.pianopulse.MusicalChartQualityTest
 java -cp "$OUT" jp.pianopulse.FlagshipSongTest
 java -cp "$OUT" jp.pianopulse.PerformanceGoalsTest
 java -cp "$OUT" jp.pianopulse.AudioBalanceTest
+java -cp "$OUT" jp.pianopulse.ImportedPerformanceMixTest
 java -cp "$OUT" jp.pianopulse.PerformanceFeedbackTest
 java -cp "$OUT" jp.pianopulse.PracticeRangeTest
 java -cp "$OUT" jp.pianopulse.PracticeTempoTest

@@ -475,6 +475,28 @@ final class StageRenderer {
         }
     }
 
+    /** A subdued landing cue for the next real detected pitch. */
+    private void incomingGuides(Canvas c,float w,float margin,float line,
+                                float bottom,float dp,long time,Chart chart,
+                                int keys,boolean stacked){
+        if(chart==null)return;
+        float width=w-margin*2;
+        float kw=width/KeyboardViewport.visualWhiteCount(keys,stacked);
+        int shown=0;
+        for(int index=firstVisibleNote;index<chart.notes.size();index++){
+            Chart.Note n=chart.notes.get(index);
+            long remaining=n.at-time;
+            if(remaining>440)break;
+            if(remaining< -50 || n.verdict!=0 || n.started)continue;
+            float x=KeyboardViewport.centerX(n.key,margin,width,keys,stacked);
+            float y=KeyboardViewport.impactY(n.key,line,bottom,keys,stacked);
+            float closeness=Math.max(0f,Math.min(1f,1f-remaining/440f));
+            int alpha=Math.round(46+105*closeness);
+            rounded(c,x-kw*.27f,y+2*dp,x+kw*.27f,y+5*dp,
+                1.4f*dp,Color.argb(alpha,228,213,167));
+            if(++shown>=3)break;
+        }
+    }
     private void impacts(Canvas c,float w,float margin,float line,float dp,
             long[] flashes,int[] active,int effects,int keys,boolean stacked,
             float bottom){
@@ -517,7 +539,8 @@ final class StageRenderer {
     void draw(Canvas c,float w,float h,float margin,float top,float line,float bottom,
             float dp,long time,Chart chart,int[] active,long[] flashes,
             int speedPercent,int effects,int dim,boolean free,boolean videoBackdrop,
-            int keys,boolean wantStacked,boolean reducedDetail,int noteSize){
+            int keys,boolean wantStacked,boolean reducedDetail,int noteSize,
+            boolean importedPerformanceGuide){
         // Only cosmetic bloom/motes are reduced; notes and hitboxes remain exact.
         int visualEffects=reducedDetail?Math.min(effects,1):effects;
         boolean stacked=KeyboardViewport.stacked(keys,wantStacked);
@@ -534,6 +557,8 @@ final class StageRenderer {
         if(!free)notes(c,w,margin,top,line,dp,time,chart,speedPercent,
             visualEffects,keys,stacked,noteSize);
         keyboard(c,w,margin,line,bottom,dp,active,flashes,visualEffects,keys,stacked);
+        if(importedPerformanceGuide)
+            incomingGuides(c,w,margin,line,bottom,dp,time,chart,keys,stacked);
         impacts(c,w,margin,line,dp,flashes,active,visualEffects,keys,stacked,bottom);
     }
 }
