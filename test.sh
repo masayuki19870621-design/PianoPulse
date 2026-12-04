@@ -44,7 +44,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT" \
   tests/EditableChartTest.java tests/TimelineEditorTest.java tests/TwoOctaveTest.java \
   tests/KeyboardViewportTest.java tests/AudioRobustnessTest.java tests/VisualMotionTest.java tests/ArtPackValidatorTest.java tests/FrameTimingStatsTest.java tests/VisualQualityTest.java tests/TabletLayoutTest.java tests/ResultPresentationTest.java tests/RhythmMotionTest.java tests/BackupCodecTest.java tests/AudioCalibrationTest.java tests/HudMetricsTest.java tests/PlayfieldDesignTest.java tests/PlayHudLayoutTest.java tests/PlayfieldScaleTest.java \
   tests/SampleLoadTrackerTest.java tests/MusicalChartQualityTest.java \
-  tests/MediaImportPolicyTest.java tests/ImportCancellationTest.java tests/MelodyLeadSelectorTest.java \
+  tests/MediaImportPolicyTest.java tests/ImportCancellationTest.java tests/MelodyLeadSelectorTest.java tests/DifficultyLadderTest.java \
   tests/FlagshipSongTest.java tests/PerformanceGoalsTest.java \
   tests/PracticeRangeTest.java tests/PracticeTempoTest.java \
   tests/AudioBalanceTest.java tests/ImportedPerformanceMixTest.java tests/PerformanceFeedbackTest.java
@@ -74,6 +74,7 @@ java -cp "$OUT" jp.pianopulse.PlayfieldScaleTest
 java -cp "$OUT" jp.pianopulse.SampleLoadTrackerTest
 java -cp "$OUT" jp.pianopulse.MusicalChartQualityTest
 java -cp "$OUT" jp.pianopulse.MelodyLeadSelectorTest
+java -cp "$OUT" jp.pianopulse.DifficultyLadderTest
 java -cp "$OUT" jp.pianopulse.FlagshipSongTest
 java -cp "$OUT" jp.pianopulse.PerformanceGoalsTest
 java -cp "$OUT" jp.pianopulse.AudioBalanceTest

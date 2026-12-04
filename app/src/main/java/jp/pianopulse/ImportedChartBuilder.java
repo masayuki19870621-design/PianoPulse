@@ -9,9 +9,42 @@ import java.util.List;
  * Does not pretend that music source separation is exact.
  */
 final class ImportedChartBuilder {
+    // 0..2 are legacy IDs. DO NOT renumber: saved user-edited charts
+    // and best scores include these IDs in their storage keys.
     static final int EASY=0,NORMAL=1,HARD=2;
-    static final String[] NAMES={"EASY","NORMAL","HARD"};
+    static final int START=3,BEGINNER=4,ADVANCED=5;
+    static final String[] NAMES={"EASY","NORMAL","HARD",
+        "START","BEGINNER","ADVANCED"};
+    static final int[] ORDER={START,BEGINNER,EASY,NORMAL,ADVANCED,HARD};
     private ImportedChartBuilder(){}
+
+    static boolean valid(int difficulty){
+        return difficulty>=0 && difficulty<NAMES.length;
+    }
+
+    /**
+     * Two entry levels are strictly a subset of the legacy EASY melody.
+     * This keeps familiar notes while removing the need for fast tapping;
+     * no new pitch, timing, simultaneous chord or hold is invented.
+     */
+    private static List<Chart.Note> simplifyEasy(List<Chart.Note> easy,
+                                                 int difficulty){
+        final long spacing=difficulty==START?820:450;
+        final int phraseLimit=difficulty==START?2:3;
+        final long phraseLength=2000;
+        ArrayList<Chart.Note> out=new ArrayList<>();
+        long last=-100000,previousPhrase=Long.MIN_VALUE;
+        int inPhrase=0;
+        for(Chart.Note note:easy){
+            long originalMs=note.at-Chart.LEAD;
+            long phrase=originalMs/phraseLength;
+            if(phrase!=previousPhrase){inPhrase=0;previousPhrase=phrase;}
+            if(inPhrase>=phraseLimit || note.at-last<spacing)continue;
+            out.add(new Chart.Note(note.key,note.at));
+            last=note.at;inPhrase++;
+        }
+        return out;
+    }
 
     static List<Chart.Note> build(List<Chart.DetectedPitch> detected,long duration,int difficulty) {
         return build(detected,duration,difficulty,12);
@@ -24,14 +57,18 @@ final class ImportedChartBuilder {
     static List<Chart.Note> build(List<Chart.DetectedPitch> detected,long duration,
                                   int difficulty,int keys,float[] waveform) {
         PianoKeys.validate(keys);
-        if(difficulty<EASY || difficulty>HARD)throw new IllegalArgumentException("invalid difficulty");
+        if(!valid(difficulty))throw new IllegalArgumentException("invalid difficulty");
         if(detected==null || duration<=0)throw new IllegalArgumentException("no detections");
+        if(difficulty==START || difficulty==BEGINNER)
+            return simplifyEasy(build(detected,duration,EASY,keys,waveform),difficulty);
         // At a simultaneous onset, MIDI ascending is NOT melody ordering:
         // EASY used to choose the bass note and discard the actual lead.
         ArrayList<Chart.DetectedPitch> events=MelodyLeadSelector.order(detected);
-        final long minGap=difficulty==EASY?350:difficulty==NORMAL?175:110;
-        final double threshold=difficulty==EASY?.40:difficulty==NORMAL?.25:.20;
-        final int maxChord=difficulty==EASY?1:difficulty==NORMAL?2:3;
+        final long minGap=difficulty==EASY?350:difficulty==NORMAL?175:
+            difficulty==ADVANCED?140:110;
+        final double threshold=difficulty==EASY?.40:difficulty==NORMAL?.25:
+            difficulty==ADVANCED?.235:.20;
+        final int maxChord=difficulty==EASY?1:difficulty==HARD?3:2;
         final long beat=estimatePulse(events);
         final boolean pulseReliable=beat>0;
         final long phraseMs=pulseReliable?beat*4:2100;
@@ -67,7 +104,8 @@ final class ImportedChartBuilder {
             if(out.size()>=1500)break;
             int section=(int)(measured/phraseMs);
             if(section!=phraseId){phraseId=section;phraseNotes=0;}
-            int maxPerPhrase=difficulty==EASY?5:difficulty==NORMAL?9:13;
+            int maxPerPhrase=difficulty==EASY?5:difficulty==NORMAL?9:
+                difficulty==ADVANCED?11:13;
             // Give quieter phrases more breathing room, without inventing
             // any notes or shifting the timing of measured onsets.
             int phraseLimit=local<.40f?Math.max(2,maxPerPhrase-2):maxPerPhrase;
@@ -77,7 +115,8 @@ final class ImportedChartBuilder {
                 // A short-time, far-away note is uncomfortable on a tablet.
                 int step=lastLeadKey<0?0:Math.abs(key-lastLeadKey);
                 long travel=at-lastGroup;
-                int reach=difficulty==EASY?7:difficulty==NORMAL?10:15;
+                int reach=difficulty==EASY?7:difficulty==NORMAL?10:
+                    difficulty==ADVANCED?12:15;
                 if(travel<260 && step>reach && event.confidence<.98)continue;
                 if(difficulty==EASY && travel<430 && step>11)continue;
                 if(difficulty==NORMAL && travel<360 && step>16)continue;
@@ -94,7 +133,8 @@ final class ImportedChartBuilder {
                 // Conservative multi-finger chords: high confidence and
                 // limited horizontal span. Do not turn FFT overtone noise
                 // into difficult accidental chords.
-                if(event.confidence<(difficulty==NORMAL?.67:.59))continue;
+                if(event.confidence<(difficulty==NORMAL?.67:
+                    difficulty==ADVANCED?.63:.59))continue;
                 int lo=key,hi=key;
                 for(int j=out.size()-1;j>=0;j--){
                     Chart.Note previous=out.get(j);
@@ -102,6 +142,7 @@ final class ImportedChartBuilder {
                     lo=Math.min(lo,previous.key);hi=Math.max(hi,previous.key);
                 }
                 int maxSpan=difficulty==NORMAL?(keys==24?14:9):
+                    difficulty==ADVANCED?(keys==24?15:10):
                     (keys==24?17:11);
                 if(hi-lo>maxSpan)continue;
             }
@@ -117,7 +158,8 @@ final class ImportedChartBuilder {
             long maxEnd=Math.min(Chart.LEAD+duration,at+Math.max(80,event.durationMs));
             long heldDuration=maxEnd-at;
             boolean hold=difficulty!=EASY && event.confidence>=.48 &&
-                heldDuration>=(difficulty==HARD?430:600);
+                heldDuration>=(difficulty==HARD?430:
+                    difficulty==ADVANCED?520:600);
             if(hold){
                 // Avoid a HOLD colliding with the next event of the same pitch.
                 for(Chart.DetectedPitch later:events) {
@@ -128,7 +170,8 @@ final class ImportedChartBuilder {
                         break;
                     }
                 }
-                if(maxEnd-at<(difficulty==HARD?430:600))hold=false;
+                if(maxEnd-at<(difficulty==HARD?430:
+                    difficulty==ADVANCED?520:600))hold=false;
             }
             out.add(hold?new Chart.Note(key,at,Chart.Note.HOLD,maxEnd,key):
                 new Chart.Note(key,at));

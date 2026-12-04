@@ -47,7 +47,7 @@ public final class MainActivity extends Activity {
     private int importedBpm=120;
     private float[] importedWaveform;
     private String importedHash="";
-    private EditableChart[] importedEdits=new EditableChart[3];
+    private EditableChart[] importedEdits=new EditableChart[ImportedChartBuilder.NAMES.length];
     private MediaPlayer soundtrack;
     private boolean soundtrackStarted;
     private boolean soundtrackFailed, soundtrackCompleted;
@@ -177,7 +177,7 @@ public final class MainActivity extends Activity {
                                 Toast.LENGTH_LONG).show();
                             return;
                         }
-                        importedEdits=new EditableChart[3];
+                        importedEdits=new EditableChart[ImportedChartBuilder.NAMES.length];
                         if(game!=null)game.reloadRestoredSettings();
                         Toast.makeText(this,"復元完了："+records+"項目",
                             Toast.LENGTH_LONG).show();
@@ -452,7 +452,7 @@ public final class MainActivity extends Activity {
                     importedBpm=analyzed.bpm;
                     importedWaveform=analyzed.waveform;
                     importedHash=mediaHash;
-                    importedEdits=new EditableChart[3];
+                    importedEdits=new EditableChart[ImportedChartBuilder.NAMES.length];
                     chooseImportedDifficulty();
                 });
             } catch(Exception error) {
@@ -478,7 +478,7 @@ public final class MainActivity extends Activity {
             .contains(editedKey(difficulty));
     }
     private EditableChart getEdits(int difficulty){
-        if(difficulty<0 || difficulty>=3)
+        if(!ImportedChartBuilder.valid(difficulty))
             throw new IllegalArgumentException("不正な難易度です。");
         if(importedEdits[difficulty]!=null)return importedEdits[difficulty];
         EditableChart chart=null;
@@ -584,6 +584,7 @@ public final class MainActivity extends Activity {
         intro.setText("解析完了  /  "+String.format(Locale.JAPAN,"%.1f秒",
             importedDuration/1000.0)+"  /  "+
             (game==null?24:game.keyboardKeys)+"鍵\n"+
+            "STARTからHARDまで6段階。まずはBEGINNERがおすすめ。\n"+
             "難易度を選ぶと譜面プレビューに進みます。");
         intro.setTextSize(13);
         intro.setTextColor(0xffc6d1d7);
@@ -595,60 +596,69 @@ public final class MainActivity extends Activity {
         introParams.bottomMargin=difficultyDp(15);
         content.addView(intro,introParams);
 
-        LinearLayout choices=new LinearLayout(this);
-        choices.setOrientation(LinearLayout.HORIZONTAL);
         final AlertDialog picker=new AlertDialog.Builder(this)
-            .setTitle("難易度を選ぶ")
+            .setTitle("難易度を選ぶ / 6段階")
             .setView(content)
             .setNegativeButton("閉じる",null)
             .create();
-        final String[] hints={"ノーツ少なめ","標準・おすすめ","ノーツ多め"};
-        final int[] outlines={0xff77d4cf,0xffeacb89,0xffc3acf2};
+        final String[] hints={"1音ずつ","初心者向け","少なめ",
+            "標準","標準より多め","たくさん"};
+        final int[] outlines={0xff88d3b9,0xff82d8cf,0xff78c5d6,
+            0xffdbd19a,0xffb6a7df,0xff9c8ccc};
         boolean anyNotes=false;
-        for(int i=0;i<3;i++){
-            final int difficulty=i;
-            int count=getEdits(i).count();
-            boolean edited=hasSavedEdits(i);
-            Button button=new Button(this);
-            button.setAllCaps(false);
-            button.setGravity(Gravity.CENTER);
-            button.setText(ImportedChartBuilder.NAMES[i]+"\n"+hints[i]+"\n"+
-                (count==0?"ノーツなし":count+" ノーツ")+
-                (edited?"\n編集済み":""));
-            button.setContentDescription(ImportedChartBuilder.NAMES[i]+"、"+
-                hints[i]+"、"+(count==0?"ノーツなし、選べません":
-                count+"ノーツ、タップで譜面を確認")+
-                (edited?"、編集済み":""));
-            button.setTextSize(17);
-            button.setTextColor(0xfff4eee7);
-            button.setLineSpacing(difficultyDp(3),1f);
-            button.setPadding(difficultyDp(5),difficultyDp(8),
-                difficultyDp(5),difficultyDp(8));
-            GradientDrawable background=new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff293e53,0xff142639});
-            background.setCornerRadius(difficultyDp(14));
-            background.setStroke(
-                difficultyDp(i==ImportedChartBuilder.NORMAL?3:2),outlines[i]);
-            button.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(0x55ffffff),background,null));
-            button.setEnabled(count>0);
-            if(count==0)button.setAlpha(.45f);
-            else anyNotes=true;
-            button.setOnClickListener(view->{
-                picker.dismiss();
-                showPreview(difficulty);
-            });
-            LinearLayout.LayoutParams buttonParams=new LinearLayout.LayoutParams(
-                0,difficultyDp(145),1f);
-            buttonParams.setMargins(difficultyDp(5),0,difficultyDp(5),0);
-            choices.addView(button,buttonParams);
+        for(int rowIndex=0;rowIndex<2;rowIndex++){
+            LinearLayout choices=new LinearLayout(this);
+            choices.setOrientation(LinearLayout.HORIZONTAL);
+            for(int col=0;col<3;col++){
+                int index=rowIndex*3+col;
+                final int difficulty=ImportedChartBuilder.ORDER[index];
+                int count=getEdits(difficulty).count();
+                boolean edited=hasSavedEdits(difficulty);
+                Button button=new Button(this);
+                button.setAllCaps(false);
+                button.setGravity(Gravity.CENTER);
+                button.setText(ImportedChartBuilder.NAMES[difficulty]+"\n"+
+                    hints[index]+"\n"+
+                    (count==0?"ノーツなし":count+" ノーツ")+
+                    (edited?" / 編集済":""));
+                button.setContentDescription("レベル"+(index+1)+"、"+
+                    ImportedChartBuilder.NAMES[difficulty]+"、"+
+                    hints[index]+"、"+(count==0?"ノーツなし、選べません":
+                    count+"ノーツ、タップで譜面を確認")+
+                    (edited?"、編集済み":""));
+                button.setTextSize(14);
+                button.setTextColor(0xfff4eee7);
+                button.setLineSpacing(difficultyDp(1),1f);
+                button.setPadding(difficultyDp(3),difficultyDp(5),
+                    difficultyDp(3),difficultyDp(5));
+                GradientDrawable background=new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0xff293e53,0xff142639});
+                background.setCornerRadius(difficultyDp(12));
+                background.setStroke(difficultyDp(
+                    difficulty==ImportedChartBuilder.BEGINNER?3:2),
+                    outlines[index]);
+                button.setBackground(new RippleDrawable(
+                    ColorStateList.valueOf(0x55ffffff),background,null));
+                button.setEnabled(count>0);
+                if(count==0)button.setAlpha(.45f);
+                else anyNotes=true;
+                button.setOnClickListener(view->{
+                    picker.dismiss();
+                    showPreview(difficulty);
+                });
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
+                    0,difficultyDp(91),1f);
+                lp.setMargins(difficultyDp(4),difficultyDp(3),
+                    difficultyDp(4),difficultyDp(3));
+                choices.addView(button,lp);
+            }
+            content.addView(choices);
         }
-        content.addView(choices);
         TextView footer=new TextView(this);
         footer.setText(anyNotes
-            ?"EASY：少なめ  /  NORMAL：標準・おすすめ  /  HARD：多め\n"+
-             "譜面の確認後、「演奏開始」または「ノーツを編集」を選べます。"
+            ?"START・BEGINNERはEASYの音符を間引いて演奏を簡単にします。\n"+
+             "曲の速度は変わりません。プレビュー後に演奏・編集ができます。"
             :"ノーツが検出されませんでした。音声が明瞭な動画を再取り込みしてください。");
         footer.setTextSize(12);
         footer.setTextColor(0xffbdc6cd);
@@ -1234,7 +1244,7 @@ public final class MainActivity extends Activity {
         int lastDrawnMode=-1;
         long screenRevealAt;
         int song, offset, nextBeat;
-        int importedDifficulty=ImportedChartBuilder.NORMAL;
+        int importedDifficulty=ImportedChartBuilder.BEGINNER;
         int flagshipDifficulty=ImportedChartBuilder.NORMAL;
         int pianoPercent=100,backingPercent=100;
         boolean rhythmSoundMode,importedPerformanceMode;
@@ -2453,7 +2463,7 @@ public final class MainActivity extends Activity {
                     invalidate();
                 } else if(keysMinus.contains(x,y)||keysPlus.contains(x,y)){
                     keyboardKeys=keyboardKeys==12?24:12;
-                    importedEdits=new EditableChart[3];
+                    importedEdits=new EditableChart[ImportedChartBuilder.NAMES.length];
                     prefs.edit().putInt("keyboardKeys",keyboardKeys).apply();
                     Toast.makeText(MainActivity.this,
                         keyboardKeys==24?"2オクターブ（C4～B5）":"1オクターブ（C4～B4）",
