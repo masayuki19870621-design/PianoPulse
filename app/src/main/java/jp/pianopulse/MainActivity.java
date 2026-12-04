@@ -2193,6 +2193,10 @@ public final class MainActivity extends Activity {
             // Prevent a second down event from double-counting a single pointer.
             if(held.indexOfKey(id)>=0)return;
             held.put(id,k);active[k]++;play(k,.86f,1f);
+            // The initial attack is already synchronous. Deliver subsequent
+            // finger movement without waiting for the next display frame.
+            if(event.getActionMasked()==MotionEvent.ACTION_DOWN)
+                requestUnbufferedDispatch(event);
             // MotionEvent uses uptime, matching StageRenderer's flash clock.
             // Derive visual attack from the actual finger-down timestamp.
             flash[k]=event.getEventTime()+VisualMotion.HIT_MS;
