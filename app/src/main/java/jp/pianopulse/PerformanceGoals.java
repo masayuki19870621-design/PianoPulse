@@ -18,6 +18,13 @@ final class PerformanceGoals {
         if(fullCombo)return "FULL COMBO  /  フルコンボ達成";
         return "NEXT GOAL  /  フルコンボを目指そう";
     }
+    static String previousAttemptDelta(int previous,int current){
+        if(previous<0)return "前回の記録なし";
+        int diff=current-previous;
+        if(diff>0)return "前回比 +"+diff;
+        if(diff<0)return "前回比 -"+(-diff);
+        return "前回と同点";
+    }
     static String personalBestDelta(int previous,int current){
         if(previous<=0)return "初めての記録";
         if(current>previous)return "自己ベスト +"+(current-previous);

@@ -15,6 +15,12 @@ public final class PerformanceGoalsTest {
             "improvement");
         yes(PerformanceGoals.personalBestDelta(80000,74000).contains("6000"),
             "difference to personal best");
-        System.out.println("PASS: real full-combo, all-PERFECT and personal-best deltas");
+        yes(PerformanceGoals.previousAttemptDelta(-1,50000).contains("なし"),
+            "first song attempt has no prior score");
+        yes(PerformanceGoals.previousAttemptDelta(70000,76000).contains("+6000"),
+            "positive change against last attempt");
+        yes(PerformanceGoals.previousAttemptDelta(73000,69000).contains("-4000"),
+            "lower result against last attempt");
+        System.out.println("PASS: FC, AP, previous attempt and personal best deltas");
     }
 }

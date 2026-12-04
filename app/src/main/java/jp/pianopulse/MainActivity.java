@@ -1797,7 +1797,8 @@ public final class MainActivity extends Activity {
             label(c,String.format(java.util.Locale.US,"%,d",chart.score()),
                 cx,h*.731f,Math.min(35*dp,h*.060f),INK,
                 Paint.Align.CENTER,true);
-            label(c,newBest?"NEW BEST":"SCORE  /  100,000",
+            label(c,practiceMode?"PRACTICE  /  NO RECORD":
+                    newBest?"NEW BEST":"SCORE  /  100,000",
                 cx,h*.787f,12*dp,newBest?GOLD:SUB,
                 Paint.Align.CENTER,false);
             label(c,"PERFECT率  "+perfectRate+"%",
@@ -1827,13 +1828,23 @@ public final class MainActivity extends Activity {
             String goal=PerformanceGoals.completedLabel(
                 currentFullCombo,currentAllPerfect);
             left(c,goal,x,h*.682f,12*dp,currentFullCombo?GOLD:SUB);
-            left(c,PerformanceGoals.personalBestDelta(previousBestScore,
-                chart.score()),x,h*.728f,11*dp,
+            left(c,practiceMode?"区間練習：通常記録には反映しません":
+                    PerformanceGoals.previousAttemptDelta(previousScore,
+                        chart.score()),x,h*.725f,11*dp,
                 newBest?MINT:SUB);
-            float buttonY=h*.762f,buttonH=Math.min(45*dp,h*.075f);
-            button(c,primary,x,buttonY,bw,buttonH,"もう一度演奏",true);
-            button(c,secondary,x,buttonY+buttonH+10*dp,bw,buttonH,
+            if(!practiceMode && song==FlagshipSong.SONG_ID && worstBarMisses>0){
+                left(c,"苦手：第"+(worstBar+1)+"小節  /  MISS "+worstBarMisses+"回",
+                    x,h*.758f,11*dp,GOLD);
+            }
+            float buttonY=h*.791f,buttonH=Math.min(41*dp,h*.066f);
+            button(c,primary,x,buttonY,bw,buttonH,
+                practiceMode?"もう一度練習":"もう一度演奏",true);
+            button(c,secondary,x,buttonY+buttonH+8*dp,bw,buttonH,
                 "曲選択へ戻る",false);
+            if(song==FlagshipSong.SONG_ID){
+                button(c,practiceResultButton,x,h*.681f,bw*.48f,27*dp,
+                    "小節練習",false);
+            }
         }
 
         void settingRow(Canvas c,float y,String name,String value,RectF minus,RectF plus) {
@@ -1882,7 +1893,10 @@ public final class MainActivity extends Activity {
             String level=mode==2?"PIANO PRACTICE":
                 song==3?ImportedChartBuilder.NAMES[importedDifficulty]:
                 song==FlagshipSong.SONG_ID?
-                    ImportedChartBuilder.NAMES[flagshipDifficulty]+"  /  88 BPM":
+                    (practiceMode?"小節練習 "+(practiceStartBar+1)+"〜"+
+                        practiceEndBar+(practiceLoop?"  LOOP":"")+"  /  ":
+                        ImportedChartBuilder.NAMES[flagshipDifficulty]+"  /  ")+
+                        "88 BPM":
                     Chart.LEVELS[song];
             hud.draw(c,w,h,dp,margin,fieldTop,t,chart,
                 mode==2?"Free Play":songTitle(),level,pauseButton,mode==2,keyCount);
@@ -1910,6 +1924,14 @@ public final class MainActivity extends Activity {
                 float y=fieldTop+(line-fieldTop)*.53f-lift;
                 center(c,PerformanceFeedback.label(feedback,feedbackScoredType),
                     y,feedbackScoredType==Chart.Note.TAP?22*dp:20*dp,faded);
+                // Five consecutive PERFECTs: a short, restrained tint
+                // following the existing text; no new particles or screen shake.
+                if(feedback==1 && chart!=null && chart.perfectStreak>=5){
+                    int alpha=(int)(84*VisualMotion.fade(phase));
+                    p.setColor(android.graphics.Color.argb(alpha,218,204,164));
+                    p.setStrokeWidth(dp);
+                    c.drawLine(w*.456f,y+11*dp,w*.544f,y+11*dp,p);
+                }
                 // One very small success underline, not a flashing effect.
                 if(feedback<=3 && feedbackScoredType!=Chart.Note.TAP){
                     p.setColor(android.graphics.Color.argb(
@@ -1959,12 +1981,18 @@ public final class MainActivity extends Activity {
                 label(c,names[i],xx,y+26*dp,10*dp,SUB,Paint.Align.CENTER,false);
                 label(c,""+totals[i],xx,y+52*dp,19*dp,INK,Paint.Align.CENTER,false);
             }
-            center(c,"最大コンボ  "+chart.bestCombo,y+93*dp,13*dp,MINT);
-            center(c,PerformanceGoals.completedLabel(
-                currentFullCombo,currentAllPerfect),y+121*dp,12*dp,
-                currentFullCombo?GOLD:SUB);
-            button(c,primary,x,y+138*dp,w-2*x,46*dp,"もう一度",true);
-            button(c,secondary,x,y+193*dp,w-2*x,46*dp,"曲選択へ",false);
+            center(c,"最大コンボ  "+chart.bestCombo,y+90*dp,13*dp,MINT);
+            center(c,practiceMode?"区間練習 / 通常記録は更新しません":
+                PerformanceGoals.completedLabel(currentFullCombo,currentAllPerfect),
+                y+112*dp,12*dp,currentFullCombo?GOLD:SUB);
+            center(c,practiceMode?"":PerformanceGoals.previousAttemptDelta(
+                previousScore,chart.score()),y+133*dp,11*dp,SUB);
+            button(c,primary,x,y+147*dp,w-2*x,43*dp,
+                practiceMode?"もう一度練習":"もう一度",true);
+            button(c,secondary,x,y+196*dp,w-2*x,43*dp,"曲選択へ",false);
+            if(song==FlagshipSong.SONG_ID)
+                button(c,practiceResultButton,x,y+245*dp,w-2*x,40*dp,
+                    "苦手な小節を練習",false);
         }
 
         private int keyFor(MotionEvent event,int index){
@@ -2213,8 +2241,13 @@ public final class MainActivity extends Activity {
                     return true;
                 }
                 if(primary.contains(x,y)){
-                    if(mode==3){if(song==3)beginImported();else begin(song);}
-                    else resume();
+                    if(mode==3){
+                        if(practiceMode)
+                            startFlagshipPracticePass(practiceStartBar,
+                                practiceEndBar,false);
+                        else if(song==3)beginImported();
+                        else begin(song);
+                    }else resume();
                 }else if(secondary.contains(x,y))menu();
             }
             performClick();
