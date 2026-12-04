@@ -53,7 +53,7 @@ public final class MainActivity extends Activity {
     private boolean soundtrackFailed, soundtrackCompleted;
     private boolean mediaSeeking;
     private long completionChartTime, completionUptime;
-    private boolean videoTrack, videoFrameReady;
+    private boolean videoTrack, videoFrameReady, videoSurfaceAttached;
     private TextureView videoTexture;
     private int videoWidth,videoHeight;
     private PulseView game;
@@ -76,9 +76,14 @@ public final class MainActivity extends Activity {
         if(!videoTrack || game==null || !game.videoEnabled
             || soundtrack==null || videoTexture==null || !videoTexture.isAvailable())return;
         Surface surface=new Surface(videoTexture.getSurfaceTexture());
-        try{soundtrack.setSurface(surface);}
-        catch(Exception ignored){videoFrameReady=false;}
-        finally{surface.release();}
+        try{
+            soundtrack.setSurface(surface);
+            videoSurfaceAttached=true;
+            videoFrameReady=false;
+        }catch(Exception ignored){
+            videoSurfaceAttached=false;
+            videoFrameReady=false;
+        }finally{surface.release();}
         fitVideoToScreen();
     }
     private void fitVideoToScreen(){
@@ -96,7 +101,8 @@ public final class MainActivity extends Activity {
     private boolean usingVideoFrame(){
         return PlaybackTimeline.useVideo(game!=null && game.song==3,
             game!=null && game.videoEnabled,videoTrack,
-            videoTexture!=null && videoTexture.isAvailable(),videoFrameReady);
+            videoTexture!=null && videoTexture.isAvailable() &&
+                videoSurfaceAttached,videoFrameReady);
     }
 
     private void exportBackup(){
@@ -962,7 +968,7 @@ public final class MainActivity extends Activity {
         }
         soundtrackStarted=false;soundtrackFailed=false;
         soundtrackCompleted=false;completionChartTime=0;completionUptime=0;
-        videoTrack=false;videoFrameReady=false;
+        videoTrack=false;videoFrameReady=false;videoSurfaceAttached=false;
         videoWidth=0;videoHeight=0;
         if(videoTexture!=null)videoTexture.setVisibility(View.GONE);
         if(game!=null)game.invalidate();
@@ -1010,6 +1016,7 @@ public final class MainActivity extends Activity {
             videoHeight=soundtrack.getVideoHeight();
             soundtrackFailed=false;
             videoTrack=game!=null && game.videoEnabled && containsVideo(importedFile);
+            videoSurfaceAttached=false;videoFrameReady=false;
             if(videoTexture!=null){
                 videoTexture.setVisibility(videoTrack?View.VISIBLE:View.GONE);
                 if(videoTrack)videoTexture.post(this::videoSurface);
@@ -1053,14 +1060,23 @@ public final class MainActivity extends Activity {
                 fitVideoToScreen();
             }
             @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture st){
-                videoFrameReady=false;
+                videoFrameReady=false;videoSurfaceAttached=false;
                 if(soundtrack!=null){
                     try{soundtrack.setSurface(null);}catch(Exception ignored){}
                 }
                 if(game!=null)game.invalidate();
                 return true;
             }
-            @Override public void onSurfaceTextureUpdated(SurfaceTexture st){}
+            @Override public void onSurfaceTextureUpdated(SurfaceTexture st){
+                // Some devices do not emit MEDIA_INFO_VIDEO_RENDERING_START.
+                // A decoded TextureView frame is stronger evidence than a
+                // timer and permits video to appear on those devices.
+                if(videoTrack && videoSurfaceAttached && !videoFrameReady &&
+                   game!=null && game.song==3 && soundtrackStarted){
+                    videoFrameReady=true;
+                    game.invalidate();
+                }
+            }
         });
         layers.addView(videoTexture,new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,FrameLayout.LayoutParams.MATCH_PARENT));
@@ -1317,6 +1333,7 @@ public final class MainActivity extends Activity {
                     && soundtrackStarted && !soundtrackFailed){
                 try{
                     soundtrackCompleted=false;
+                    if(song==3)videoFrameReady=false;
                     mediaSeeking=true;
                     soundtrack.setOnSeekCompleteListener(mp->{
                         if(mediaSeeking&&mode==1){
@@ -1524,7 +1541,12 @@ public final class MainActivity extends Activity {
                     renderQuality.observe(frameTiming.fps(),frameTiming.slowPercent());
                 }
             }
-            if(!usingVideoFrame())c.drawColor(BG);
+            if(usingVideoFrame()){
+                // An opaque previous UI frame otherwise remains cached over
+                // the TextureView. Clear the overlay before drawing notes.
+                c.drawColor(android.graphics.Color.TRANSPARENT,
+                    android.graphics.PorterDuff.Mode.CLEAR);
+            }else c.drawColor(BG);
             float available = getWidth()-getPaddingLeft()-getPaddingRight();
             h=getHeight()-getPaddingTop()-getPaddingBottom();
             // Landscape tablet: draw to the real viewport, not a 650dp portrait strip.

@@ -31,6 +31,10 @@ public final class PlaybackTimelineTest {
         check(!PlaybackTimeline.useVideo(true,false,true,true,true),"user disables video");
         check(!PlaybackTimeline.useVideo(true,true,true,false,true),"missing SurfaceTexture");
         check(!PlaybackTimeline.useVideo(true,true,true,true,false),"wait for first video frame");
+        check(!PlaybackTimeline.useVideo(true,true,true,false,true),
+            "do not show video before a Surface is attached");
+        check(PlaybackTimeline.useVideo(true,true,true,true,true),
+            "a decoded texture frame permits the video overlay");
         check(!PlaybackTimeline.useVideo(false,true,true,true,true),"preset track is static");
         check(!PlaybackTimeline.useVideo(true,true,false,true,true),"audio-only fallback");
         check(PlaybackTimeline.inputTime(5000,1980,2000,.70f)==4986,
