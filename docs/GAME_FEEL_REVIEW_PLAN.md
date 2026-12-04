@@ -115,3 +115,12 @@ Each functional change has a specific Git commit, unit-test assertion, and CI ru
 - **Added:** last-attempt score comparison in result, persistent miss-bar hint for each flagship difficulty/key count, quiet 5-PERFECT streak underline.
 - **Test evidence:** JVM tests cover authored notes, slide duration/count and reachability, both 12/24 keys, no MISS on pausing active gestures, isolated practice charts/miss histograms, prior vs best score text, all other legacy suites.
 - **Pending:** Real 11-inch speaker/headphone touch-to-audio delay, dynamic range balancing, true musical pleasure rating, on-device sectional seek timing, adjustable speed with time stretching, non-flagship practice.
+
+## G5 / v2.21.0 — Slower, pitch-preserving section rehearsal
+
+- Existing v2.20.0 already supports bar-scoped practice and looping; this release adds explicit 70/85/100% rate buttons, stored in SharedPreferences, to the original flagship's practice picker.
+- The recorded backing is stretched by native MediaPlayer PlaybackParams after start() (not when merely prepared), with pitch set to 1.0. Chart note timestamps are deliberately unchanged, and music and judgment use the media's source-position clock.
+- New PlaybackTimeline.inputTime(..., rate) scales delayed MotionEvent uptime by the source-time fraction; calibrated hardware offsets receive the same conversion. Previous four-argument API is fully preserved for imported video and ordinary songs.
+- Audio-seek/resume and each practice loop reapply the chosen rate; when unsupported, the rate is rolled back to 100% and the user is told.
+- Rehearsal is still separate from regular score and FC/AP records.
+- Real-world checks: 11-inch tablet speakers/headphones at 70%, 85%, 100%; pitch staying constant, audible artifacts and tactile note-to-sound sync; interrupted HOLD during pause, repeated section boundary, and CPU/FPS impact. These are not verified by JVM or APK CI.
