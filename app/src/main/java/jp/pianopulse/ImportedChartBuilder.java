@@ -44,12 +44,17 @@ final class ImportedChartBuilder {
         ArrayList<Chart.Note> out=new ArrayList<>();
         long lastGroup=-10000L;
         int groupCount=0,lastLeadKey=-1,phraseId=-1,phraseNotes=0;
+        int lastLeadMidi=-1;
         for(Chart.DetectedPitch event:events) {
             if(event==null || event.midi<0 || event.atMs<0 || event.atMs>=duration
                 || event.confidence<threshold)continue;
             float local=localEnergy(waveform,event.atMs,duration);
             if(local<.20f && event.confidence<threshold+.10)continue;
             if(local<.35f && event.confidence<threshold+.045)continue;
+            // Avoid dense invented-feeling passages in genuinely quiet
+            // sections: retain only clear, melodic onsets, not FFT debris.
+            if(local<.28f && event.confidence<(difficulty==HARD?.62:.69))
+                continue;
             int key=PianoKeys.midiToKey(event.midi,keys);
             long measured=event.atMs;
             if(pulseReliable){
@@ -62,7 +67,10 @@ final class ImportedChartBuilder {
             int section=(int)(measured/phraseMs);
             if(section!=phraseId){phraseId=section;phraseNotes=0;}
             int maxPerPhrase=difficulty==EASY?5:difficulty==NORMAL?9:13;
-            if(phraseNotes>=maxPerPhrase)continue;
+            // Give quieter phrases more breathing room, without inventing
+            // any notes or shifting the timing of measured onsets.
+            int phraseLimit=local<.40f?Math.max(2,maxPerPhrase-2):maxPerPhrase;
+            if(phraseNotes>=phraseLimit)continue;
             if(at-lastGroup>=minGap) {
                 // A short-time, far-away note is uncomfortable on a tablet.
                 int step=lastLeadKey<0?0:Math.abs(key-lastLeadKey);
@@ -71,8 +79,15 @@ final class ImportedChartBuilder {
                 if(travel<260 && step>reach && event.confidence<.98)continue;
                 if(difficulty==EASY && travel<430 && step>11)continue;
                 if(difficulty==NORMAL && travel<360 && step>16)continue;
+                // The same pitch class can fold across octaves on a 12-key
+                // display. Suppress physically implausible leaps in 24-key
+                // mode, but never transpose a note to fabricate a bridge.
+                if(keys==24 && lastLeadMidi>=0 && travel<330 &&
+                    Math.abs(event.midi-lastLeadMidi)>17 &&
+                    event.confidence<.90)continue;
                 lastGroup=at;
                 lastLeadKey=key;
+                lastLeadMidi=event.midi;
                 groupCount=0;
             } else if(difficulty==EASY || groupCount>=maxChord
                     || at-lastGroup>55) {
@@ -99,6 +114,8 @@ final class ImportedChartBuilder {
                 if(previous.key==key){sameKey=true;break;}
             }
             if(sameKey)continue;
+            // A HOLD should not cover a later independently detected note
+            // on the same physical key, including octave-folding on 12 keys.
             long maxEnd=Math.min(Chart.LEAD+duration,at+Math.max(80,event.durationMs));
             long heldDuration=maxEnd-at;
             boolean hold=difficulty!=EASY && event.confidence>=.48 &&
@@ -107,7 +124,8 @@ final class ImportedChartBuilder {
                 // Avoid a HOLD colliding with the next event of the same pitch.
                 for(Chart.DetectedPitch later:events) {
                     if(later.atMs<=event.atMs)continue;
-                    if(PianoKeys.midiToKey(later.midi,keys)==key){
+                    if(later.midi>=0 && later.confidence>=threshold &&
+                       PianoKeys.midiToKey(later.midi,keys)==key){
                         maxEnd=Math.min(maxEnd,Chart.LEAD+later.atMs-120);
                         break;
                     }

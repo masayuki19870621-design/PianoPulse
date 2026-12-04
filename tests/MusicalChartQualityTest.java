@@ -75,6 +75,26 @@ public final class MusicalChartQualityTest {
         List<Chart.Note> loose=ImportedChartBuilder.build(rubato,3300,1,12);
         ok(loose.get(0).at==Chart.LEAD+147&&loose.get(1).at==Chart.LEAD+537,
             "Unreliable grid must not alter original note times");
+        // A quiet segment must not become harder than the same detected
+        // phrase in a loud segment. No synthetic note is added.
+        List<Chart.DetectedPitch> dense=new ArrayList<>();
+        for(int i=0;i<14;i++)dense.add(new Chart.DetectedPitch(
+            60+i%5,100+i*160L,160,.82));
+        float[] quiet=new float[200],loud=new float[200];
+        java.util.Arrays.fill(quiet,.30f);
+        java.util.Arrays.fill(loud,.85f);
+        List<Chart.Note> quietHard=ImportedChartBuilder.build(
+            dense,3200,2,24,quiet);
+        List<Chart.Note> loudHard=ImportedChartBuilder.build(
+            dense,3200,2,24,loud);
+        ok(quietHard.size()<=loudHard.size(),
+            "quiet sections cannot be denser than loud sections");
+        for(Chart.Note n:quietHard){
+            boolean measured=false;
+            for(Chart.DetectedPitch d:dense)
+                if(n.at==Chart.LEAD+d.atMs)measured=true;
+            ok(measured,"do not invent notes in quiet sections");
+        }
         System.out.println("GAME_FEEL_FIXTURE easy="+easy.size()+
             " normal="+normal.size()+" hard="+hard.size()+
             " holds="+stats[0][0]+" chords="+stats[0][1]);
