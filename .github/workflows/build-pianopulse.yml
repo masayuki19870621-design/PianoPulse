@@ -108,6 +108,13 @@ jobs:
             adb shell am start -n jp.pianopulse/.MainActivity
             sleep 4
             adb exec-out screencap -p > preview-screenshots/01-menu.png
+            # Open the authored fourth-song card and capture its actual
+            # EASY/NORMAL/HARD selection dialog in the 11-inch layout.
+            adb shell input tap 1120 461
+            sleep 2
+            adb exec-out screencap -p > preview-screenshots/01b-flagship-difficulty.png
+            adb shell input keyevent 4
+            sleep 2
             # Verify the dense 11-inch 5-row settings layout too.
             # Coordinates are actual 1600x1000 device pixels, not a
             # scaled screenshot preview. Settings is around y=725..785.
