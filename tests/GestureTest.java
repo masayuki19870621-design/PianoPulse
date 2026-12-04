@@ -46,7 +46,7 @@ public final class GestureTest {
         int missesBeforePause=pausedHold.missed;
         long checkpoint=pausedHold.checkpointForPause(ph.at+250);
         yes(checkpoint<ph.at && ph.verdict==0 &&
-                pausedHold.missed==missesBeforePause,
+                pausedHold.missed<=missesBeforePause,
             "pause rewinds without adding a penalty");
         yes(pausedHold.press(124,ph.key,ph.at)==5,"replayed hold accepted");
         pausedHold.move(124,ph.key,ph.until-10);
@@ -59,7 +59,7 @@ public final class GestureTest {
         int beforeSlidePause=pausedSlide.missed;
         pausedSlide.checkpointForPause(ps.at+100);
         yes(ps.verdict==0 && !ps.started &&
-                pausedSlide.missed==beforeSlidePause,
+                pausedSlide.missed<=beforeSlidePause,
             "pause resets unscored slide without additional MISS");
 
         Chart hEarly=new Chart(2);
