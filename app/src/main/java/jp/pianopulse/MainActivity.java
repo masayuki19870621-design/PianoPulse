@@ -960,7 +960,23 @@ public final class MainActivity extends Activity {
             });
             panel.addView(slider);
         }
-        showGameDialog(new AlertDialog.Builder(this).setTitle("音量バランス")
+        CheckBox modeToggle=new CheckBox(this);
+        modeToggle.setText("リズム重視：判定外の打鍵音を控えめにする");
+        modeToggle.setTextColor(0xffe8e6d8);
+        modeToggle.setChecked(game.rhythmSoundMode);
+        modeToggle.setOnCheckedChangeListener((button,enabled)->{
+            game.rhythmSoundMode=enabled;
+            settings.edit().putBoolean("rhythmSoundMode",enabled).apply();
+        });
+        panel.addView(modeToggle);
+        TextView note=new TextView(this);
+        note.setText("OFF：演奏重視（自由に演奏）\n"+
+            "ON：リズム重視（判定外の音を約27%に抑える）\n"+
+            "どちらも押した鍵盤の実際の音階が鳴ります。");
+        note.setTextColor(0xffb7c9c7);
+        note.setTextSize(12);
+        panel.addView(note);
+        showGameDialog(new AlertDialog.Builder(this).setTitle("音量・演奏モード")
             .setView(panel).setPositiveButton("閉じる",null));
     }
 
@@ -1201,6 +1217,7 @@ public final class MainActivity extends Activity {
         int importedDifficulty=ImportedChartBuilder.NORMAL;
         int flagshipDifficulty=ImportedChartBuilder.NORMAL;
         int pianoPercent=100,backingPercent=100;
+        boolean rhythmSoundMode;
         int previousBestScore=0;
         boolean currentFullCombo,currentAllPerfect,everFullCombo,everAllPerfect;
         int feedbackScoredType=Chart.Note.TAP;
@@ -1241,6 +1258,7 @@ public final class MainActivity extends Activity {
             autoQuality=prefs.getBoolean("autoQuality",true);
             pianoPercent=AudioBalance.clamp(prefs.getInt("pianoPercent",100));
             backingPercent=AudioBalance.clamp(prefs.getInt("backingPercent",100));
+            rhythmSoundMode=prefs.getBoolean("rhythmSoundMode",false);
             flagshipDifficulty=prefs.getInt("flagshipDifficulty",ImportedChartBuilder.NORMAL);
             if(flagshipDifficulty<0||flagshipDifficulty>2)
                 flagshipDifficulty=ImportedChartBuilder.NORMAL;
@@ -2192,18 +2210,16 @@ public final class MainActivity extends Activity {
             int id=event.getPointerId(i);
             // Prevent a second down event from double-counting a single pointer.
             if(held.indexOfKey(id)>=0)return;
-            held.put(id,k);active[k]++;play(k,.86f,1f);
-            // MotionEvent uses uptime, matching StageRenderer's flash clock.
-            // Derive visual attack from the actual finger-down timestamp.
+            held.put(id,k);active[k]++;
+            // Evaluate the actual touched key before selecting its volume.
+            int hit=0;
+            if(mode==1)hit=chart.press(id,k,inputTime(event)-scoredOffset());
+            float gain=mode==1 && rhythmSoundMode && hit<=0?.23f:.86f;
+            play(k,gain,1f);
             flash[k]=event.getEventTime()+VisualMotion.HIT_MS;
-            if(mode==1){
-                long t=inputTime(event);
-                int hit=chart.press(id,k,t-scoredOffset());
-                if(hit>0){
-                    feedback=hit;feedbackAt=now();
-                    feedbackScoredType=hit==5?Chart.Note.TAP:
-                        chart.latestScoredType;
-                }
+            if(mode==1 && hit>0){
+                feedback=hit;feedbackAt=now();
+                feedbackScoredType=hit==5?Chart.Note.TAP:chart.latestScoredType;
             }
             invalidate();
         }
