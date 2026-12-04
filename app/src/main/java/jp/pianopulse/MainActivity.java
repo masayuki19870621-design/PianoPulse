@@ -1020,6 +1020,7 @@ public final class MainActivity extends Activity {
         final RectF[] songButtons={new RectF(),new RectF(),new RectF(),new RectF()};
         final RectF importButton=new RectF();
         final RectF practice = new RectF(), pauseButton = new RectF(), primary = new RectF(),
+            practiceButton=new RectF(),practiceResultButton=new RectF(),
             secondary = new RectF(), volumeButton=new RectF(),
             offsetMinus = new RectF(), offsetPlus = new RectF();
         final RectF settingsButton=new RectF(),settingsBack=new RectF(),
@@ -1232,7 +1233,7 @@ public final class MainActivity extends Activity {
             long elapsed=uptime-start;
             // Freeze at the first note until a practice-bar audio seek
             // has completed; prevents decoder loading time causing MISS.
-            if(practiceMode && !soundtrackStarted)
+            if(practiceMode && !soundtrackStarted && !soundtrackFailed)
                 return Math.min(elapsed,Chart.LEAD+practiceStartMs);
             if((song==3 || song==FlagshipSong.SONG_ID) && soundtrackStarted
                     && !soundtrackFailed && soundtrack!=null){
@@ -1267,7 +1268,7 @@ public final class MainActivity extends Activity {
                 getEdits(importedDifficulty).encode().hashCode():"best"+song;
         }
         void beginImported() {
-            practiceMode=false;mediaSeeking=false;
+            practiceMode=false;practiceSeekReady=false;mediaSeeking=false;
             if(importedPitches==null || importedPitches.isEmpty())return;
             if(!prepareSoundtrack()){menu();return;}
             clear();resetPerformance();song=3;
@@ -1278,7 +1279,7 @@ public final class MainActivity extends Activity {
             mode=1;start=SystemClock.uptimeMillis();invalidate();
         }
         void begin(int s) {
-            practiceMode=false;mediaSeeking=false;
+            practiceMode=false;practiceSeekReady=false;mediaSeeking=false;
             closeSoundtrack();
             clear();resetPerformance();
             if(s==FlagshipSong.SONG_ID) {
@@ -1337,8 +1338,24 @@ public final class MainActivity extends Activity {
         void finish() {
             chart.advance(Long.MAX_VALUE);
             closeSoundtrack();
+            if(practiceMode){
+                practiceRuns++;
+                practiceMisses+=chart.missed;
+                if(practiceLoop){
+                    startFlagshipPracticePass(practiceStartBar,practiceEndBar,true);
+                    return;
+                }
+                previousBestScore=0;previousScore=-1;newBest=false;
+                currentFullCombo=PerformanceGoals.fullCombo(chart.perfect,
+                    chart.great,chart.good,chart.missed,chart.notes.size());
+                currentAllPerfect=PerformanceGoals.allPerfect(chart.perfect,
+                    chart.great,chart.good,chart.missed,chart.notes.size());
+                clear();mode=3;invalidate();
+                return;
+            }
             String key=bestKey();
             previousBestScore=prefs.getInt(key,0);
+            previousScore=prefs.getInt("last-"+key,-1);
             newBest=chart.score()>previousBestScore;
             currentFullCombo=PerformanceGoals.fullCombo(chart.perfect,chart.great,
                 chart.good,chart.missed,chart.notes.size());
@@ -1348,8 +1365,16 @@ public final class MainActivity extends Activity {
             everAllPerfect=currentAllPerfect||prefs.getBoolean("ap-"+key,false);
             SharedPreferences.Editor record=prefs.edit();
             if(newBest)record.putInt(key,chart.score());
+            record.putInt("last-"+key,chart.score());
             if(currentFullCombo)record.putBoolean("fc-"+key,true);
             if(currentAllPerfect)record.putBoolean("ap-"+key,true);
+            if(song==FlagshipSong.SONG_ID){
+                int[] barMiss=PracticeRange.missesByBar(chart);
+                worstBar=PracticeRange.worstBar(barMiss);
+                worstBarMisses=barMiss[worstBar];
+                record.putInt("worstbar-"+key,worstBar);
+                record.putInt("worstcount-"+key,worstBarMisses);
+            }else {worstBar=-1;worstBarMisses=0;}
             record.apply();
             clear();mode=3;invalidate();
         }
@@ -1419,7 +1444,10 @@ public final class MainActivity extends Activity {
                     long t=now();
                     if((song==3 || song==FlagshipSong.SONG_ID)
                             && soundtrack!=null && !soundtrackStarted
-                            && !soundtrackFailed && t>=Chart.LEAD){
+                            && !soundtrackFailed
+                            && (!practiceMode || practiceSeekReady)
+                            && t>=Chart.LEAD+
+                                (practiceMode?practiceStartMs:0)){
                         try{
                             soundtrack.start();
                             soundtrackStarted=true;
@@ -1437,7 +1465,9 @@ public final class MainActivity extends Activity {
                         feedback=chart.latestVerdict;feedbackAt=t;
                         feedbackScoredType=chart.latestScoredType;
                     }
-                    if(t>=chart.end+Math.max(0,offset)){finish();c.restore();return;}
+                    if(t>=chart.end+Math.max(0,offset)){
+                        finish();c.restore();return;
+                    }
                     long scheduled=Chart.LEAD+nextBeat*(long)chart.beat;
                     if(song!=3 && song!=FlagshipSong.SONG_ID
                             && t>=scheduled && scheduled<chart.end-300) {
@@ -1477,6 +1507,9 @@ public final class MainActivity extends Activity {
                         "曲選択へ",false);
                     button(c,volumeButton,(w-bw)/2,top+114*dp,bw,45*dp,
                         "音量バランス",false);
+                    if(song==FlagshipSong.SONG_ID)
+                        button(c,practiceButton,(w-bw)/2,top+168*dp,bw,40*dp,
+                            "小節から練習",false);
                 }
                 if(mode==1 || mode==2) postInvalidateOnAnimation();
             }
@@ -1942,6 +1975,7 @@ public final class MainActivity extends Activity {
         }
         /** New pointer starts its own note; chord fingers never share ownership. */
         void playTouch(MotionEvent event,int i) {
+            if(mediaSeeking || (practiceMode && !practiceSeekReady))return;
             float x=event.getX(i)-x0,y=event.getY(i)-y0;
             if(event.getActionMasked()==MotionEvent.ACTION_DOWN && pauseButton.contains(x,y)){
                 back();requireNewTap=true;return;
@@ -1967,6 +2001,7 @@ public final class MainActivity extends Activity {
             invalidate();
         }
         void moveTouches(MotionEvent event) {
+            if(mediaSeeking || (practiceMode && !practiceSeekReady))return;
             long t=inputTime(event);
             for(int j=0;j<event.getPointerCount();j++){
                 int id=event.getPointerId(j);
@@ -2165,6 +2200,16 @@ public final class MainActivity extends Activity {
             } else if(mode==3 || mode==4){
                 if(mode==4 && volumeButton.contains(x,y)){
                     MainActivity.this.showAudioBalanceDialog();
+                    return true;
+                }
+                if(mode==4 && song==FlagshipSong.SONG_ID &&
+                        practiceButton.contains(x,y)){
+                    MainActivity.this.chooseFlagshipPracticePicker();
+                    return true;
+                }
+                if(mode==3 && song==FlagshipSong.SONG_ID &&
+                        practiceResultButton.contains(x,y)){
+                    MainActivity.this.chooseFlagshipPracticePicker();
                     return true;
                 }
                 if(primary.contains(x,y)){
