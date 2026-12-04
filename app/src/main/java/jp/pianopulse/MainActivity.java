@@ -37,7 +37,7 @@ import android.view.*;
 
 public final class MainActivity extends Activity {
     private static final int PICK_MEDIA=301, PICK_BACKGROUND=302, PICK_LAYER_PACK=303,
-        EXPORT_BACKUP=304, IMPORT_BACKUP=305;
+        EXPORT_BACKUP=304, IMPORT_BACKUP=305, PICK_MELODY_PACK=307;
     private final ExecutorService importWorker=Executors.newSingleThreadExecutor();
     private volatile long importSession;
     private File importedFile;
@@ -353,6 +353,76 @@ public final class MainActivity extends Activity {
         try {startActivityForResult(i,PICK_MEDIA);}
         catch(Exception e){Toast.makeText(this,"ファイル選択が開けません: "+e.getMessage(),Toast.LENGTH_LONG).show();}
     }
+    /** Select a melody pack only after its exact MP3/video has been imported. */
+    private void pickMelodyPack(){
+        if(importedFile==null || importedPitches==null ||
+           importedHash==null || importedHash.isEmpty()){
+            Toast.makeText(this,"最初に元のMP3を読み込んでください。",
+                Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{
+            "application/zip","application/x-zip-compressed","application/octet-stream"});
+        try{startActivityForResult(intent,PICK_MELODY_PACK);}
+        catch(Exception error){
+            Toast.makeText(this,"ZIPファイル選択画面を開けません。",
+                Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void importMelodyPack(Uri uri){
+        if(uri==null || importedFile==null || game==null){
+            Toast.makeText(this,"先に元のMP3を読み込んでください。",
+                Toast.LENGTH_LONG).show();return;
+        }
+        final Map<Integer,EditableChart> score;
+        final int keys=game.keyboardKeys;
+        try(InputStream in=getContentResolver().openInputStream(uri)){
+            score=ExternalMelodyPack.read(in,importedHash,importedDuration,keys);
+        }catch(Exception error){
+            showGameDialog(new AlertDialog.Builder(this)
+                .setTitle("外部譜面を読み込めません")
+                .setMessage(error.getMessage())
+                .setPositiveButton("OK",null));
+            return;
+        }
+        String prefix=keys==24?"edited-v3-24:":"edited-v2:";
+        String storedPrefix=prefix+importedHash+":";
+        SharedPreferences prefs=getSharedPreferences("pulse",MODE_PRIVATE);
+        int previous=0;
+        for(Integer difficulty:score.keySet())
+            if(prefs.contains(storedPrefix+difficulty+":lead"))previous++;
+        String warning=previous>0
+            ?"この曲に保存済みの主旋律譜面が"+previous+
+              "段階あります。今回の譜面で置き換えます。\n\n"
+            :"";
+        showGameDialog(new AlertDialog.Builder(this)
+            .setTitle("メロディー譜面を読み込む")
+            .setMessage(warning+"一致する音源を確認しました。"+
+                keys+"鍵用の6段階の譜面を保存します。\n"+
+                "元のMP3・動画には変更を加えません。")
+            .setNegativeButton("キャンセル",null)
+            .setPositiveButton("6段階を読み込む",(d,w)->{
+                SharedPreferences.Editor edit=prefs.edit();
+                for(Map.Entry<Integer,EditableChart> note:score.entrySet())
+                    edit.putString(storedPrefix+note.getKey()+":lead",
+                        note.getValue().encode());
+                edit.putBoolean("importedMelodyOnly",true);
+                if(!edit.commit()){
+                    Toast.makeText(this,"譜面を保存できませんでした。",
+                        Toast.LENGTH_LONG).show();return;
+                }
+                importedMelodyOnly=true;
+                importedEdits=new EditableChart[ImportedChartBuilder.NAMES.length];
+                Toast.makeText(this,"メロディー譜面6段階を読み込みました。",
+                    Toast.LENGTH_LONG).show();
+                chooseImportedDifficulty();
+            }));
+    }
+
     private String fileLabel(Uri uri) {
         String label="取り込んだ曲";
         try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)) {
@@ -370,6 +440,11 @@ public final class MainActivity extends Activity {
         if(request==IMPORT_BACKUP){
             if(result==RESULT_OK && data!=null && data.getData()!=null)
                 restoreBackup(data.getData());
+            return;
+        }
+        if(request==PICK_MELODY_PACK){
+            if(result==RESULT_OK && data!=null && data.getData()!=null)
+                importMelodyPack(data.getData());
             return;
         }
         if(request==PICK_BACKGROUND){
@@ -624,6 +699,16 @@ public final class MainActivity extends Activity {
             picker.dismiss();chooseImportedDifficulty();
         });
         content.addView(leadOnly);
+        Button openScore=new Button(this);
+        openScore.setText("外部のメロディー譜面ZIPを読み込む");
+        openScore.setAllCaps(false);
+        openScore.setTextSize(13);
+        openScore.setOnClickListener(v->{
+            picker.dismiss();
+            pickMelodyPack();
+        });
+        content.addView(openScore,new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,difficultyDp(43)));
         final String[] hints={"1音ずつ","初心者向け","少なめ",
             "標準","標準より多め","たくさん"};
         final int[] outlines={0xff88d3b9,0xff82d8cf,0xff78c5d6,
@@ -743,10 +828,12 @@ public final class MainActivity extends Activity {
         }
         showGameDialog(new AlertDialog.Builder(this)
             .setTitle("音声・動画を取り込む")
-            .setItems(new String[]{"新しい曲を選ぶ","前回の曲で遊ぶ"},
+            .setItems(new String[]{"新しい曲を選ぶ","前回の曲で遊ぶ",
+                "外部メロディー譜面ZIPを読み込む"},
                 (dialog,index)->{
                     if(index==0)pickSongFile();
-                    else chooseImportedDifficulty();
+                    else if(index==1)chooseImportedDifficulty();
+                    else pickMelodyPack();
                 }).setNegativeButton("キャンセル",null));
     }
 
