@@ -41,6 +41,28 @@ final class FlagshipSong {
         return Math.round(tick*(60000.0/(BPM*4)));
     }
     static long durationMs(){return tickToMs(BARS*TICKS_PER_BAR);}
+
+    /** Subtle authored-section lighting, never used in hit timing.
+     * Brightness changes ease in over half a bar, without flash overlays. */
+    static int sceneDim(long chartMs,int normalDim){
+        double bar=Math.max(0,chartMs-Chart.LEAD)/
+            (60000.0/BPM*4.0);
+        int[] boundaries={0,4,8,12,14};
+        int[] offset={8,2,-3,-8,8};
+        int section=0;
+        for(int i=1;i<boundaries.length;i++)
+            if(bar>=boundaries[i])section=i;
+        double current=offset[section];
+        if(section>0){
+            double phase=Math.max(0,Math.min(1,
+                (bar-boundaries[section])/.7));
+            phase=phase*phase*(3-2*phase);
+            current=offset[section-1]+
+                (offset[section]-offset[section-1])*phase;
+        }
+        return Math.max(15,Math.min(78,
+            normalDim+(int)Math.round(current)));
+    }
     static FlagshipSong load(InputStream stream) throws IOException {
         if(stream==null)throw new IllegalArgumentException("Missing score");
         ArrayList<Event> all=new ArrayList<>();
