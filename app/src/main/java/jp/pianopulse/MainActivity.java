@@ -11,6 +11,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Button;
+import android.widget.SeekBar;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
@@ -695,6 +696,7 @@ public final class MainActivity extends Activity {
                 dialog.dismiss();
                 if(game!=null){
                     game.flagshipDifficulty=selected;
+                    game.prefs.edit().putInt("flagshipDifficulty",selected).apply();
                     game.begin(FlagshipSong.SONG_ID);
                 }
             });
@@ -715,6 +717,66 @@ public final class MainActivity extends Activity {
     }
 
     /** Android MediaPlayer plays the author's original licensed-piano backing. */
+
+    /** Two independent, persistent track and piano volume faders. */
+    private void showAudioBalanceDialog(){
+        if(game==null)return;
+        final SharedPreferences settings=getSharedPreferences("pulse",MODE_PRIVATE);
+        LinearLayout panel=new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(difficultyDp(22),difficultyDp(13),
+            difficultyDp(22),difficultyDp(8));
+        TextView info=new TextView(this);
+        info.setText("演奏中に聴こえる鍵盤と伴奏のバランスを調整できます。");
+        info.setTextSize(14);
+        info.setTextColor(0xffdae4dc);
+        panel.addView(info);
+        String[] names={"鍵盤・ピアノ音","伴奏・取り込んだ曲"};
+        int[] values={game.pianoPercent,game.backingPercent};
+        for(int index=0;index<2;index++){
+            final int which=index;
+            TextView label=new TextView(this);
+            label.setText(names[index]+"  "+values[index]+"%");
+            label.setTextSize(16);
+            label.setTextColor(0xfff1dab2);
+            LinearLayout.LayoutParams labelParams=new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            labelParams.topMargin=difficultyDp(20);
+            panel.addView(label,labelParams);
+            SeekBar slider=new SeekBar(this);
+            slider.setMax(100);
+            slider.setProgress(values[index]);
+            slider.setContentDescription(names[index]+"の音量");
+            slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                @Override public void onProgressChanged(SeekBar b,int progress,
+                                                        boolean fromUser){
+                    if(!fromUser)return;
+                    int n=AudioBalance.clamp(progress);
+                    label.setText(names[which]+"  "+n+"%");
+                    if(which==0){
+                        game.pianoPercent=n;
+                        settings.edit().putInt("pianoPercent",n).apply();
+                    }else{
+                        game.backingPercent=n;
+                        settings.edit().putInt("backingPercent",n).apply();
+                        if(soundtrack!=null){
+                            float gain=AudioBalance.mediaGain(n,
+                                game.song==FlagshipSong.SONG_ID);
+                            try{soundtrack.setVolume(gain,gain);}
+                            catch(IllegalStateException ignored){}
+                        }
+                    }
+                }
+                @Override public void onStartTrackingTouch(SeekBar bar){}
+                @Override public void onStopTrackingTouch(SeekBar bar){}
+            });
+            panel.addView(slider);
+        }
+        new AlertDialog.Builder(this).setTitle("音量バランス")
+            .setView(panel).setPositiveButton("閉じる",null).show();
+    }
+
     private boolean prepareFlagshipSoundtrack(){
         closeSoundtrack();
         try(AssetFileDescriptor fd=getAssets().openFd(FlagshipSong.SOUNDTRACK)){
@@ -724,7 +786,9 @@ public final class MainActivity extends Activity {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             soundtrack.setDataSource(fd.getFileDescriptor(),
                 fd.getStartOffset(),fd.getLength());
-            soundtrack.setVolume(.76f,.76f);
+            float gain=AudioBalance.mediaGain(
+                game==null?100:game.backingPercent,true);
+            soundtrack.setVolume(gain,gain);
             soundtrack.setOnCompletionListener(mp->{
                 soundtrackCompleted=true;
                 completionUptime=SystemClock.uptimeMillis();
@@ -799,6 +863,9 @@ public final class MainActivity extends Activity {
                 return true;
             });
             soundtrack.prepare();
+            float gain=AudioBalance.mediaGain(
+                game==null?100:game.backingPercent,false);
+            soundtrack.setVolume(gain,gain);
             videoWidth=soundtrack.getVideoWidth();
             videoHeight=soundtrack.getVideoHeight();
             soundtrackFailed=false;
@@ -934,6 +1001,7 @@ public final class MainActivity extends Activity {
         int song, offset, nextBeat;
         int importedDifficulty=ImportedChartBuilder.NORMAL;
         int flagshipDifficulty=ImportedChartBuilder.NORMAL;
+        int pianoPercent=100,backingPercent=100;
         int visualSpeed, effects, backgroundDim,noteSize,pianoHeight;
         int keyboardKeys;
         boolean stackedKeyboard,videoEnabled,showFps,autoQuality;
@@ -962,6 +1030,11 @@ public final class MainActivity extends Activity {
             stackedKeyboard=prefs.getBoolean("stackedKeyboard",false);
             showFps=prefs.getBoolean("showFps",false);
             autoQuality=prefs.getBoolean("autoQuality",true);
+            pianoPercent=AudioBalance.clamp(prefs.getInt("pianoPercent",100));
+            backingPercent=AudioBalance.clamp(prefs.getInt("backingPercent",100));
+            flagshipDifficulty=prefs.getInt("flagshipDifficulty",ImportedChartBuilder.NORMAL);
+            if(flagshipDifficulty<0||flagshipDifficulty>2)
+                flagshipDifficulty=ImportedChartBuilder.NORMAL;
             setOnApplyWindowInsetsListener((view,insets) -> {
                 if(android.os.Build.VERSION.SDK_INT >= 30) {
                     android.graphics.Insets v=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -975,7 +1048,8 @@ public final class MainActivity extends Activity {
         }
 
         void play(int key,float volume,float rate) {
-            if(soundBank.play(key,volume,rate))return;
+            if(soundBank.play(key,
+                volume*AudioBalance.pianoGain(pianoPercent),rate))return;
             long now=SystemClock.uptimeMillis();
             if(now-lastAudioWarning>7000) {
                 lastAudioWarning=now;
@@ -1010,6 +1084,8 @@ public final class MainActivity extends Activity {
             stackedKeyboard=prefs.getBoolean("stackedKeyboard",false);
             showFps=prefs.getBoolean("showFps",false);
             autoQuality=prefs.getBoolean("autoQuality",true);
+            pianoPercent=AudioBalance.clamp(prefs.getInt("pianoPercent",100));
+            backingPercent=AudioBalance.clamp(prefs.getInt("backingPercent",100));
             resetPerformance();
             invalidate();
         }
