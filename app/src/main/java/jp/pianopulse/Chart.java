@@ -113,12 +113,22 @@ final class Chart {
 
     /** A composed flagship chart; the same score supplies its recorded backing. */
     Chart(FlagshipSong authored,int difficulty,int keys){
+        this(authored,difficulty,keys,0,FlagshipSong.BARS);
+    }
+    /** Normal scoring and practice share the authored notes, not verdict state. */
+    Chart(FlagshipSong authored,int difficulty,int keys,int firstBar,int endBar){
         if(authored==null)throw new IllegalArgumentException("Missing original score");
+        PracticeRange range=new PracticeRange(firstBar,endBar,false);
         keyCount=PianoKeys.validate(keys);
         beat=60000/FlagshipSong.BPM;
-        notes.addAll(authored.chart(difficulty,keyCount));
-        if(notes.isEmpty())throw new IllegalArgumentException("Empty original chart");
-        end=LEAD+FlagshipSong.durationMs()+2600;
+        long min=LEAD+range.startMs(),max=LEAD+range.endMs();
+        for(Note note:authored.chart(difficulty,keyCount))
+            if(note.at>=min && note.at<max)
+                notes.add(note);
+        if(notes.isEmpty())throw new IllegalArgumentException("Empty original section");
+        // Preserve the previous full-song tail; practice ends close to
+        // the chosen bar so the player can repeat just the selected region.
+        end=endBar==FlagshipSong.BARS?max+2600:max+320;
     }
 
     /** Creates a NORMAL chart by default, retaining the previous API. */
