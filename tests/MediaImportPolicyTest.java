@@ -10,6 +10,12 @@ public final class MediaImportPolicyTest {
         ok(MediaImportPolicy.checkDuration(MediaImportPolicy.MAX_DURATION_US)==null);
         ok(MediaImportPolicy.checkDuration(MediaImportPolicy.MAX_DURATION_US+1).contains("12分"));
         ok(MediaImportPolicy.decoderError("audio/opus").contains("audio/opus"));
+        ok(MediaImportPolicy.explain(new java.io.IOException("音声トラックがありません"))
+            .contains("音声トラック"));
+        ok(MediaImportPolicy.explain(new java.io.IOException("コンテナを読み取れません"))
+            .contains("コンテナ"));
+        ok(MediaImportPolicy.explain(new IllegalArgumentException(
+            "非対応のPCM音声形式です")).contains("PCM音声形式"));
         ok(MediaImportPolicy.explain(new java.util.concurrent.CancellationException()).contains("キャンセル"));
         ok(MediaImportPolicy.explain(new OutOfMemoryError()).contains("メモリ"));
         System.out.println("PASS: import media MIME, limits, diagnostic and cancellation policy");

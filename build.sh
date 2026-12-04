@@ -51,7 +51,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT/tools" tools/GeneratedAssetTest.java
 java -Djava.awt.headless=true -cp "$OUT/tools" GeneratedAssetTest "$ASSET_OUT"
 "$TOOLS/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$TOOLS/aapt2" link -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml \
-  --version-code 34 --version-name 2.22.0 -A "$ASSET_OUT" -0 wav -0 m4a \
+  --version-code 35 --version-name 2.23.0 -A "$ASSET_OUT" -0 wav -0 m4a \
   -o "$OUT/unsigned.apk" "$OUT/res.zip"
 # Verify APK contains all four independent bundled artwork PNGs.
 python3 - "$OUT/unsigned.apk" <<'PY'

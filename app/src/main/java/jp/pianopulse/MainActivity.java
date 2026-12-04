@@ -383,6 +383,15 @@ public final class MainActivity extends Activity {
         importWorker.execute(()->{
             File staged=null;
             try {
+                try(Cursor meta=getContentResolver().query(uri,
+                        new String[]{OpenableColumns.SIZE},null,null,null)){
+                    if(meta!=null&&meta.moveToFirst()&&!meta.isNull(0)){
+                        String limit=MediaImportPolicy.checkSize(meta.getLong(0));
+                        if(limit!=null)throw new IOException(limit);
+                    }
+                }catch(IllegalArgumentException ignored){
+                    // Document provider may not know the file size.
+                }
                 String suffix=label.toLowerCase(Locale.ROOT).endsWith(".mp3")?".mp3":
                     label.toLowerCase(Locale.ROOT).endsWith(".wav")?".wav":
                     label.toLowerCase(Locale.ROOT).endsWith(".m4a")?".m4a":
@@ -405,6 +414,13 @@ public final class MainActivity extends Activity {
                         digest.update(buffer,0,n);
                     }
                 }
+                if(importCancelled)throw new java.util.concurrent.CancellationException();
+                final MediaTrackProbe.Result inspected=MediaTrackProbe.inspect(staged);
+                runOnUiThread(()->{
+                    if(!importCancelled&&dialog.isShowing())
+                        dialog.setMessage("音声トラック確認済み（"+
+                            inspected.audioMime+"）\n音声を解析しています…");
+                });
                 StringBuilder hash=new StringBuilder(64);
                 for(byte b:digest.digest())
                     hash.append(String.format(Locale.US,"%02x",b&0xff));

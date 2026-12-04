@@ -25,7 +25,9 @@ final class MediaImportPolicy {
         if(error instanceof OutOfMemoryError)
             return "メモリが不足しました。短い動画や低解像度のファイルでお試しください。";
         String msg=error==null||error.getMessage()==null?"":error.getMessage();
-        if(msg.contains("音声トラック")||msg.contains("音階を十分")||
+        if(msg.contains("音声トラック")||msg.contains("コンテナ")||
+           msg.contains("サンプリング周波数")||msg.contains("PCM音声形式")||
+           msg.contains("音階を十分")||
            msg.contains("大きすぎ")||msg.contains("長すぎ")||
            msg.contains("デコード")||msg.contains("停止")||
            msg.contains("対応")||msg.contains("キャンセル"))

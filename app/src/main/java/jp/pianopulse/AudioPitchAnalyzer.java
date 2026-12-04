@@ -203,7 +203,8 @@ final class AudioPitchAnalyzer {
             int channels=format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)?format.getInteger(MediaFormat.KEY_CHANNEL_COUNT):2;
             if(rate<=0 || channels<=0)throw new IllegalArgumentException("不正な音声形式です。");
             int stride=Math.max(1,Math.round(rate/11025f));
-            Spectral analysis=new Spectral(rate/(double)stride);
+            final double analysisRate=rate/(double)stride;
+            Spectral analysis=new Spectral(analysisRate);
             long frameCount=0, received=0;
             long durationMs=format.containsKey(MediaFormat.KEY_DURATION)?format.getLong(MediaFormat.KEY_DURATION)/1000:0;
             boolean inputEnd=false,outputEnd=false;
@@ -231,7 +232,9 @@ final class AudioPitchAnalyzer {
                     rate=f.containsKey(MediaFormat.KEY_SAMPLE_RATE)?f.getInteger(MediaFormat.KEY_SAMPLE_RATE):rate;
                     channels=f.containsKey(MediaFormat.KEY_CHANNEL_COUNT)?f.getInteger(MediaFormat.KEY_CHANNEL_COUNT):channels;
                     stride=Math.max(1,Math.round(rate/11025f));
-                    // Most decoders output PCM16; other formats are handled below.
+                    if(Math.abs(rate/(double)stride-analysisRate)>1.0)
+                        throw new IllegalArgumentException(
+                            "音声のサンプリング周波数が途中で変化しました。別の音声形式でお試しください。");
                 } else if(out>=0) {
                     if(info.size>0) {
                         ByteBuffer buffer=codec.getOutputBuffer(out);
@@ -240,6 +243,10 @@ final class AudioPitchAnalyzer {
                             int pcm=f.containsKey("pcm-encoding")?f.getInteger("pcm-encoding"):2;
                             buffer.order(ByteOrder.LITTLE_ENDIAN);
                             buffer.position(info.offset);buffer.limit(info.offset+info.size);
+                            if(pcm!=2&&pcm!=3&&pcm!=4)
+                                throw new IllegalArgumentException(
+                                    "非対応のPCM音声形式です。AAC音声入りMP4をお試しください。");
+
                             int bytes=pcm==4?4:pcm==3?1:2;
                             int size=channels*bytes;
                             while(buffer.remaining()>=size) {
