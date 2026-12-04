@@ -88,6 +88,15 @@ Analyzer limitations must be surfaced rather than hidden: current FFT cannot rel
 - Not done: fine recording sessions, master mix, real tablet feeling/latency/fps tests, authored sections practice/loop, results heatmap and FC goals.
 - All legacy imports (ID 3) and built-in tracks (ID 0-2) remain unchanged. New demo ID 4 does not alter existing score keys.
 
+## Milestone G3 — gesture feel and replay motivation (v2.19.0)
+
+- **Done:** Slide motions only sound once at a real target; routine finger crossings no longer trigger stray piano notes in gameplay. Free play is unaffected.
+- **Done:** The score engine exposes the type of the last actually graded TAP/HOLD/SLIDE, allowing truthful, restrained gesture-completion feedback.
+- **Done:** A paused-song dialog provides independent persistent piano/sample and soundtrack faders without changing the metronome or chart clock.
+- **Done:** Persist full combo and all-perfect achievements per song/difficulty/keyboard and show personal-best deltas. These statuses are awarded only for completed judged charts.
+- **Automated QA:** gesture lifecycle, target arrival, separate volume gain curves, achievement edge cases, UI label semantics, old chart/import test suite, Android APK build.
+- **Not done:** Human finger-pressure detection, physically measuring SoundPool sample onset delay, on-device audio balance at target volume, loopable section practice, completing/recording an original concert-grade song.
+
 ## Shipping and traceability
 
 Each functional change has a specific Git commit, unit-test assertion, and CI run. APK passing CI means package integrity, not fun. Signing is still ephemeral for CI unless a persistent keystore secret is configured; backing up app preferences/edited charts before uninstall is required. Media is not included in preferences backup.

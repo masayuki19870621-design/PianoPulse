@@ -6,6 +6,9 @@ trap 'rm -rf "$OUT"' EXIT
 javac --release 8 -encoding UTF-8 -d "$OUT" \
   app/src/main/java/jp/pianopulse/Chart.java \
   app/src/main/java/jp/pianopulse/FlagshipSong.java \
+  app/src/main/java/jp/pianopulse/PerformanceGoals.java \
+  app/src/main/java/jp/pianopulse/AudioBalance.java \
+  app/src/main/java/jp/pianopulse/PerformanceFeedback.java \
   app/src/main/java/jp/pianopulse/PianoKeys.java \
   app/src/main/java/jp/pianopulse/KeyboardViewport.java \
   app/src/main/java/jp/pianopulse/TabletLayout.java \
@@ -34,7 +37,8 @@ javac --release 8 -encoding UTF-8 -d "$OUT" \
   tests/EditableChartTest.java tests/TimelineEditorTest.java tests/TwoOctaveTest.java \
   tests/KeyboardViewportTest.java tests/AudioRobustnessTest.java tests/VisualMotionTest.java tests/ArtPackValidatorTest.java tests/FrameTimingStatsTest.java tests/VisualQualityTest.java tests/TabletLayoutTest.java tests/ResultPresentationTest.java tests/RhythmMotionTest.java tests/BackupCodecTest.java tests/AudioCalibrationTest.java tests/HudMetricsTest.java tests/PlayfieldDesignTest.java tests/PlayHudLayoutTest.java tests/PlayfieldScaleTest.java \
   tests/SampleLoadTrackerTest.java tests/MusicalChartQualityTest.java \
-  tests/FlagshipSongTest.java
+  tests/FlagshipSongTest.java tests/PerformanceGoalsTest.java \
+  tests/AudioBalanceTest.java tests/PerformanceFeedbackTest.java
 java -cp "$OUT" jp.pianopulse.ChartTest
 java -cp "$OUT" jp.pianopulse.StageSettingsTest
 java -cp "$OUT" jp.pianopulse.GestureTest
@@ -61,3 +65,6 @@ java -cp "$OUT" jp.pianopulse.PlayfieldScaleTest
 java -cp "$OUT" jp.pianopulse.SampleLoadTrackerTest
 java -cp "$OUT" jp.pianopulse.MusicalChartQualityTest
 java -cp "$OUT" jp.pianopulse.FlagshipSongTest
+java -cp "$OUT" jp.pianopulse.PerformanceGoalsTest
+java -cp "$OUT" jp.pianopulse.AudioBalanceTest
+java -cp "$OUT" jp.pianopulse.PerformanceFeedbackTest
