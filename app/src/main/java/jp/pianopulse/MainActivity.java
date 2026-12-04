@@ -762,6 +762,55 @@ public final class MainActivity extends Activity {
         names.setTextSize(12);
         names.setGravity(Gravity.CENTER);
         content.addView(names);
+        TextView tempoTitle=new TextView(this);
+        tempoTitle.setText("練習速度  /  音程は変わりません");
+        tempoTitle.setTextSize(14);
+        tempoTitle.setTextColor(0xfff0e0b7);
+        LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        titleParams.topMargin=difficultyDp(12);
+        content.addView(tempoTitle,titleParams);
+        final int[] selectedTempo={PracticeTempo.normalize(
+            game.prefs.getInt("practiceTempo",PracticeTempo.ORIGINAL))};
+        final Button[] tempoButtons=new Button[PracticeTempo.OPTIONS.length];
+        LinearLayout tempoRow=new LinearLayout(this);
+        tempoRow.setOrientation(LinearLayout.HORIZONTAL);
+        for(int j=0;j<PracticeTempo.OPTIONS.length;j++){
+            final int option=PracticeTempo.OPTIONS[j];
+            Button choice=new Button(this);
+            choice.setAllCaps(false);
+            choice.setText(PracticeTempo.label(option));
+            choice.setTextSize(13);
+            choice.setContentDescription(option+"パーセントの練習速度");
+            choice.setOnClickListener(v->{
+                selectedTempo[0]=option;
+                for(int k=0;k<tempoButtons.length;k++){
+                    Button current=tempoButtons[k];
+                    if(current==null)continue;
+                    boolean selected=PracticeTempo.OPTIONS[k]==option;
+                    GradientDrawable background=new GradientDrawable();
+                    background.setColor(selected?0xffa5d6cb:0xff273b50);
+                    background.setCornerRadius(difficultyDp(10));
+                    background.setStroke(difficultyDp(selected?2:1),
+                        selected?0xfff3deb1:0xff7b91a0);
+                    current.setBackground(background);
+                    current.setAlpha(selected?1f:.82f);
+                    current.setTextColor(selected?0xff162e3c:0xffecf0ea);
+                }
+            });
+            tempoButtons[j]=choice;
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(
+                0,difficultyDp(54),1f);
+            cp.setMargins(difficultyDp(3),difficultyDp(5),
+                difficultyDp(3),difficultyDp(4));
+            tempoRow.addView(choice,cp);
+        }
+        content.addView(tempoRow);
+        for(int j=0;j<tempoButtons.length;j++)
+            if(PracticeTempo.OPTIONS[j]==selectedTempo[0]){
+                tempoButtons[j].performClick();break;
+            }
         CheckBox loop=new CheckBox(this);
         loop.setText("同じ区間を繰り返す（リピート練習）");
         loop.setTextColor(0xffecdec1);
@@ -773,7 +822,9 @@ public final class MainActivity extends Activity {
             .setPositiveButton("練習開始",(d,w)->{
                 int begin=from.getValue()-1;
                 int end=Math.min(FlagshipSong.BARS,begin+length.getValue());
-                game.beginFlagshipPractice(begin,end,loop.isChecked());
+                game.practiceTempoPercent=selectedTempo[0];
+                 game.prefs.edit().putInt("practiceTempo",selectedTempo[0]).apply();
+                 game.beginFlagshipPractice(begin,end,loop.isChecked());
             })
             .setNegativeButton("キャンセル",null).show();
     }
@@ -1071,6 +1122,7 @@ public final class MainActivity extends Activity {
         int feedbackScoredType=Chart.Note.TAP;
         boolean practiceMode,practiceLoop,practiceSeekReady;
         int practiceStartBar,practiceEndBar,practiceRuns;
+        int practiceTempoPercent=PracticeTempo.ORIGINAL;
         int practiceMisses;
         long practiceStartMs;
         int previousScore=-1;
@@ -1108,6 +1160,8 @@ public final class MainActivity extends Activity {
             flagshipDifficulty=prefs.getInt("flagshipDifficulty",ImportedChartBuilder.NORMAL);
             if(flagshipDifficulty<0||flagshipDifficulty>2)
                 flagshipDifficulty=ImportedChartBuilder.NORMAL;
+            practiceTempoPercent=PracticeTempo.normalize(
+                prefs.getInt("practiceTempo",PracticeTempo.ORIGINAL));
             setOnApplyWindowInsetsListener((view,insets) -> {
                 if(android.os.Build.VERSION.SDK_INT >= 30) {
                     android.graphics.Insets v=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -1159,6 +1213,8 @@ public final class MainActivity extends Activity {
             autoQuality=prefs.getBoolean("autoQuality",true);
             pianoPercent=AudioBalance.clamp(prefs.getInt("pianoPercent",100));
             backingPercent=AudioBalance.clamp(prefs.getInt("backingPercent",100));
+            practiceTempoPercent=PracticeTempo.normalize(
+                prefs.getInt("practiceTempo",PracticeTempo.ORIGINAL));
             resetPerformance();
             invalidate();
         }
