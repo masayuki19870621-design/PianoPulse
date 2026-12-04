@@ -41,8 +41,7 @@ public final class FlagshipSongTest {
                             "short controlled musical slide");
                     }
                     if(keys==24&&difficulty==0){
-                        int bar=Math.min(15,(int)((note.at-Chart.LEAD)/
-                            (60000.0/FlagshipSong.BPM*4)));
+                        int bar=PracticeRange.barOf(note);
                         easyBars[bar]++;
                     }
                 }

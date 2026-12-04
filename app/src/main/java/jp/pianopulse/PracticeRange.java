@@ -19,9 +19,14 @@ final class PracticeRange {
     long audioStartChartMs(){return Chart.LEAD+startMs();}
     static int barOf(Chart.Note note){
         if(note==null)throw new IllegalArgumentException("Missing note");
-        double bar=(note.at-Chart.LEAD)/
-            (60000.0/FlagshipSong.BPM*4.0);
-        return Math.max(0,Math.min(FlagshipSong.BARS-1,(int)Math.floor(bar+.000001)));
+        // The authored score rounds ticks to integer milliseconds.
+        // Comparing the same rounded boundaries avoids classifying an
+        // exact downbeat as belonging to the previous bar at 88 BPM.
+        long relative=note.at-Chart.LEAD;
+        for(int i=FlagshipSong.BARS-1;i>=1;i--)
+            if(relative>=FlagshipSong.tickToMs(
+                    i*FlagshipSong.TICKS_PER_BAR))return i;
+        return 0;
     }
     static int[] missesByBar(Chart chart){
         int[] misses=new int[FlagshipSong.BARS];
