@@ -45,6 +45,7 @@ public final class MainActivity extends Activity {
     private java.util.List<Chart.DetectedPitch> importedPitches;
     private long importedDuration;
     private int importedBpm=120;
+    private boolean importedMelodyTracked;
     private float[] importedWaveform;
     private String importedHash="";
     private EditableChart[] importedEdits=new EditableChart[ImportedChartBuilder.NAMES.length];
@@ -450,6 +451,7 @@ public final class MainActivity extends Activity {
                     importedPitches=analyzed.pitches;
                     importedDuration=analyzed.durationMs;
                     importedBpm=analyzed.bpm;
+                    importedMelodyTracked=analyzed.melodyTracked;
                     importedWaveform=analyzed.waveform;
                     importedHash=mediaHash;
                     importedEdits=new EditableChart[ImportedChartBuilder.NAMES.length];
@@ -551,6 +553,7 @@ public final class MainActivity extends Activity {
                 "ノーツ数: "+chart.count()+" / HOLD: "+holds+" / SLIDE: "+slides+
                 "\n曲の長さ: "+String.format(Locale.US,"%.1f",importedDuration/1000.0)+"秒"+
                 (hasSavedEdits(difficulty)?"\n編集済み譜面を使用":"\n自動生成譜面を使用")+
+                (importedMelodyTracked?"\n主旋律優先の音階解析を使用":"\n従来方式で音階解析")+
                 "\n\n音階・長さは推定です。間違った箇所は編集できます。")
             .setPositiveButton("演奏開始",(d,w)->playEdited(difficulty))
             .setNeutralButton("ノーツを編集",(d,w)->showEditor(difficulty))

@@ -24,9 +24,12 @@ final class AudioPitchAnalyzer {
         final long durationMs;
         final int bpm;
         final float[] waveform;
-        Result(List<Chart.DetectedPitch> pitches,long durationMs,int bpm,float[] waveform){
+        final boolean melodyTracked;
+        Result(List<Chart.DetectedPitch> pitches,long durationMs,int bpm,
+               float[] waveform,boolean melodyTracked){
             this.pitches=pitches;this.durationMs=durationMs;
             this.bpm=bpm;this.waveform=waveform;
+            this.melodyTracked=melodyTracked;
         }
     }
     private static final class Frame {
@@ -45,6 +48,7 @@ final class AudioPitchAnalyzer {
         private final double[] re=new double[SIZE],im=new double[SIZE],previous=new double[SIZE/2];
         private int pos, filled, step;
         private final List<Frame> frames=new ArrayList<>();
+        private final List<PianoMelodyExtractor.Frame> melodyFrames=new ArrayList<>();
         private final double rate;
         private double lastRms;
         Spectral(double rate) { this.rate=rate; }
@@ -133,6 +137,14 @@ final class AudioPitchAnalyzer {
             double secondStrength=peak>0?second/peak:0;
             if(strength<.25 || rms<.0015){bestMidi=-1;secondMidi=-1;}
             double seconds=(frames.size()*HOP+SIZE*.5)/(rate);
+            float[] fundamentalProfile=new float[PianoMelodyExtractor.COUNT];
+            for(int midi=PianoMelodyExtractor.LOW;midi<=PianoMelodyExtractor.HIGH;midi++){
+                double frequency=440*Math.pow(2,(midi-69)/12.0);
+                fundamentalProfile[midi-PianoMelodyExtractor.LOW]=
+                    (float)localPeak(mags,(int)Math.round(frequency*SIZE/rate));
+            }
+            melodyFrames.add(new PianoMelodyExtractor.Frame(
+                Math.round(seconds*1000),fundamentalProfile));
             frames.add(new Frame(seconds,rms,total>1e-8?flux/total:0,
                 bestMidi,secondMidi,strength,secondStrength));
             lastRms=rms;
@@ -147,7 +159,17 @@ final class AudioPitchAnalyzer {
             for(Frame frame:frames)windows.add(new AudioEventExtractor.Frame(
                 Math.round(frame.seconds*1000),frame.midi,frame.secondMidi,
                 frame.rms,frame.flux,frame.strength,frame.secondStrength));
-            List<Chart.DetectedPitch> notes=AudioEventExtractor.extract(windows);
+            List<Chart.DetectedPitch> legacy;
+            try{legacy=AudioEventExtractor.extract(windows);}
+            catch(IllegalArgumentException unavailable){
+                legacy=Collections.emptyList();
+            }
+            List<Chart.DetectedPitch> melody=PianoMelodyExtractor.extract(melodyFrames);
+            boolean tracked=PianoMelodyExtractor.usable(melody,legacy);
+            List<Chart.DetectedPitch> notes=tracked?
+                PianoMelodyExtractor.withOptionalChords(melody,legacy):legacy;
+            if(notes.size()<3)throw new IllegalArgumentException(
+                "主旋律の音階を十分に検出できませんでした。");
             // BPMは表示用の簡易推定。音符の実時刻は変更しない。
             ArrayList<Long> intervals=new ArrayList<>();
             for(int i=1;i<notes.size();i++) {
@@ -171,7 +193,7 @@ final class AudioPitchAnalyzer {
             float[] envelope=WaveformEnvelope.fromRms(
                 times,amplitudes,durationMs,Math.max(512,Math.min(WaveformEnvelope.BINS,
                     (int)((durationMs+19)/20))));
-            return new Result(notes,durationMs,bpm,envelope);
+            return new Result(notes,durationMs,bpm,envelope,tracked);
         }
     }
     static Result analyze(File file) throws Exception {
