@@ -2,7 +2,6 @@ package jp.pianopulse;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -27,13 +26,9 @@ final class ImportedChartBuilder {
         PianoKeys.validate(keys);
         if(difficulty<EASY || difficulty>HARD)throw new IllegalArgumentException("invalid difficulty");
         if(detected==null || duration<=0)throw new IllegalArgumentException("no detections");
-        ArrayList<Chart.DetectedPitch> events=new ArrayList<>(detected);
-        Collections.sort(events,new Comparator<Chart.DetectedPitch>(){
-            @Override public int compare(Chart.DetectedPitch a,Chart.DetectedPitch b){
-                int d=Long.compare(a.atMs,b.atMs);
-                return d!=0?d:Integer.compare(a.midi,b.midi);
-            }
-        });
+        // At a simultaneous onset, MIDI ascending is NOT melody ordering:
+        // EASY used to choose the bass note and discard the actual lead.
+        ArrayList<Chart.DetectedPitch> events=MelodyLeadSelector.order(detected);
         final long minGap=difficulty==EASY?350:difficulty==NORMAL?175:110;
         final double threshold=difficulty==EASY?.40:difficulty==NORMAL?.25:.20;
         final int maxChord=difficulty==EASY?1:difficulty==NORMAL?2:3;
@@ -45,9 +40,15 @@ final class ImportedChartBuilder {
         long lastGroup=-10000L;
         int groupCount=0,lastLeadKey=-1,phraseId=-1,phraseNotes=0;
         int lastLeadMidi=-1;
-        for(Chart.DetectedPitch event:events) {
-            if(event==null || event.midi<0 || event.atMs<0 || event.atMs>=duration
+        for(int eventIndex=0;eventIndex<events.size();eventIndex++) {
+            Chart.DetectedPitch event=events.get(eventIndex);
+            if(event.midi<0 || event.atMs<0 || event.atMs>=duration
                 || event.confidence<threshold)continue;
+            // A short, uncertain octave/fifth flicker between two solid
+            // melodic notes is usually a spurious FFT overtone. HARD still
+            // offers it for users who want to edit a denser chart.
+            if(difficulty!=HARD && MelodyLeadSelector.isIsolatedSpike(events,eventIndex))
+                continue;
             float local=localEnergy(waveform,event.atMs,duration);
             if(local<.20f && event.confidence<threshold+.10)continue;
             if(local<.35f && event.confidence<threshold+.045)continue;
@@ -71,7 +72,8 @@ final class ImportedChartBuilder {
             // any notes or shifting the timing of measured onsets.
             int phraseLimit=local<.40f?Math.max(2,maxPerPhrase-2):maxPerPhrase;
             if(phraseNotes>=phraseLimit)continue;
-            if(at-lastGroup>=minGap) {
+            boolean newGroup=at-lastGroup>=minGap;
+            if(newGroup) {
                 // A short-time, far-away note is uncomfortable on a tablet.
                 int step=lastLeadKey<0?0:Math.abs(key-lastLeadKey);
                 long travel=at-lastGroup;
@@ -85,10 +87,6 @@ final class ImportedChartBuilder {
                 if(keys==24 && lastLeadMidi>=0 && travel<330 &&
                     Math.abs(event.midi-lastLeadMidi)>17 &&
                     event.confidence<.90)continue;
-                lastGroup=at;
-                lastLeadKey=key;
-                lastLeadMidi=event.midi;
-                groupCount=0;
             } else if(difficulty==EASY || groupCount>=maxChord
                     || at-lastGroup>55) {
                 continue;
@@ -134,6 +132,14 @@ final class ImportedChartBuilder {
             }
             out.add(hold?new Chart.Note(key,at,Chart.Note.HOLD,maxEnd,key):
                 new Chart.Note(key,at));
+            // Only an actually emitted note may advance melodic context:
+            // a suppressed duplicate must not steal the next onset slot.
+            if(newGroup){
+                lastGroup=at;
+                lastLeadKey=key;
+                lastLeadMidi=event.midi;
+                groupCount=0;
+            }
             groupCount++;phraseNotes++;
         }
         return out;
