@@ -12,6 +12,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Button;
 import android.widget.SeekBar;
+import android.widget.NumberPicker;
+import android.widget.CheckBox;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
@@ -48,6 +50,7 @@ public final class MainActivity extends Activity {
     private MediaPlayer soundtrack;
     private boolean soundtrackStarted;
     private boolean soundtrackFailed, soundtrackCompleted;
+    private boolean mediaSeeking;
     private long completionChartTime, completionUptime;
     private boolean videoTrack, videoFrameReady;
     private TextureView videoTexture;
@@ -671,7 +674,9 @@ public final class MainActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         final AlertDialog dialog=new AlertDialog.Builder(this)
             .setTitle("看板曲の難易度を選ぶ")
-            .setView(content).setNegativeButton("閉じる",null).create();
+            .setView(content)
+            .setNeutralButton("小節から練習",(d,w)->chooseFlagshipPracticePicker())
+            .setNegativeButton("閉じる",null).create();
         final String[] levels={"EASY\n旋律をゆっくり",
             "NORMAL\n原曲のフレーズ","HARD\n装飾音・和音"};
         final int[] accents={0xff82cbc2,0xffdfc48a,0xffae9dd3};
@@ -714,6 +719,63 @@ public final class MainActivity extends Activity {
                 Math.min((int)(width*.90f),difficultyDp(890)),
                 WindowManager.LayoutParams.WRAP_CONTENT);
         }
+    }
+
+
+    /** An authored rehearsal only: no imported-video seek assumptions. */
+    private void chooseFlagshipPracticePicker(){
+        if(game==null || !ensureFlagshipSong())return;
+        LinearLayout content=new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(difficultyDp(22),difficultyDp(10),
+            difficultyDp(22),difficultyDp(8));
+        int last=game.prefs.getInt("worstbar-"+game.flagshipBestKey(),0);
+        int misses=game.prefs.getInt("worstcount-"+game.flagshipBestKey(),0);
+        TextView context=new TextView(this);
+        context.setText("好きな小節から専用伴奏と同期して練習します。\n"+
+            (misses>0?"前回の苦手区間：第"+(last+1)+"小節  /  MISS "+misses+
+                "回\n":"")+
+            "このモードの点数は通常プレイのベストに加算されません。");
+        context.setTextSize(14);
+        context.setTextColor(0xffe4e7dd);
+        content.addView(context);
+        LinearLayout selector=new LinearLayout(this);
+        selector.setGravity(Gravity.CENTER);
+        NumberPicker from=new NumberPicker(this);
+        from.setMinValue(1);from.setMaxValue(FlagshipSong.BARS);
+        from.setWrapSelectorWheel(false);
+        from.setValue(Math.max(1,Math.min(16,last+1)));
+        from.setContentDescription("練習開始小節");
+        selector.addView(from,new LinearLayout.LayoutParams(
+            0,difficultyDp(160),1f));
+        NumberPicker length=new NumberPicker(this);
+        length.setMinValue(1);length.setMaxValue(4);
+        length.setValue(4);
+        length.setWrapSelectorWheel(false);
+        length.setContentDescription("練習する小節数");
+        selector.addView(length,new LinearLayout.LayoutParams(
+            0,difficultyDp(160),1f));
+        content.addView(selector);
+        TextView names=new TextView(this);
+        names.setText("左：開始小節（1〜16）   /   右：練習する小節数（1〜4）");
+        names.setTextColor(0xffb9c4ca);
+        names.setTextSize(12);
+        names.setGravity(Gravity.CENTER);
+        content.addView(names);
+        CheckBox loop=new CheckBox(this);
+        loop.setText("同じ区間を繰り返す（リピート練習）");
+        loop.setTextColor(0xffecdec1);
+        loop.setChecked(false);
+        content.addView(loop);
+        new AlertDialog.Builder(this)
+            .setTitle("月湖の余韻  /  区間練習")
+            .setView(content)
+            .setPositiveButton("練習開始",(d,w)->{
+                int begin=from.getValue()-1;
+                int end=Math.min(FlagshipSong.BARS,begin+length.getValue());
+                game.beginFlagshipPractice(begin,end,loop.isChecked());
+            })
+            .setNegativeButton("キャンセル",null).show();
     }
 
     /** Android MediaPlayer plays the author's original licensed-piano backing. */
@@ -1006,6 +1068,12 @@ public final class MainActivity extends Activity {
         int previousBestScore=0;
         boolean currentFullCombo,currentAllPerfect,everFullCombo,everAllPerfect;
         int feedbackScoredType=Chart.Note.TAP;
+        boolean practiceMode,practiceLoop,practiceSeekReady;
+        int practiceStartBar,practiceEndBar,practiceRuns;
+        int practiceMisses;
+        long practiceStartMs;
+        int previousScore=-1;
+        int worstBar=-1,worstBarMisses;
         int visualSpeed, effects, backgroundDim,noteSize,pianoHeight;
         int keyboardKeys;
         boolean stackedKeyboard,videoEnabled,showFps,autoQuality;
@@ -1095,7 +1163,10 @@ public final class MainActivity extends Activity {
         }
         boolean lowDetail(){return autoQuality && renderQuality.reduced();}
         void silence() { soundBank.stopAll(); }
-        void menu() { closeSoundtrack();silence(); clear(); mode=0; invalidate(); }
+        void menu() {
+            practiceMode=false;mediaSeeking=false;
+            closeSoundtrack();silence();clear();mode=0;invalidate();
+        }
         void back() {
             if(mode==6)leaveCalibration();
             else if(mode==1)pause();
@@ -1124,10 +1195,11 @@ public final class MainActivity extends Activity {
             invalidate();
         }
         void pause() { if(mode==1){
-            frozen=now();mode=4;
-            // A paused touch cannot be resumed reliably as the finger is lifted.
-            // Cancel active gestures explicitly instead of awarding phantom hits.
-            if(chart!=null)chart.cancelAll();
+            frozen=now();
+            // A score in progress during a HOLD/SLIDE is rewound, not
+            // declared a MISS. This permits an actual second attempt.
+            if(chart!=null)frozen=chart.checkpointForPause(frozen);
+            mode=4;
             clear();silence();
             if(soundtrack!=null && soundtrack.isPlaying())soundtrack.pause();
             invalidate();
@@ -1138,17 +1210,30 @@ public final class MainActivity extends Activity {
                     && soundtrackStarted && !soundtrackFailed){
                 try{
                     soundtrackCompleted=false;
+                    mediaSeeking=true;
+                    soundtrack.setOnSeekCompleteListener(mp->{
+                        if(mediaSeeking&&mode==1){
+                            try{mp.start();}
+                            catch(IllegalStateException ex){soundtrackFailed=true;}
+                            mediaSeeking=false;invalidate();
+                        }
+                    });
                     soundtrack.seekTo((int)PlaybackTimeline.mediaSeek(frozen,Chart.LEAD));
-                    soundtrack.start();
                 }catch(Exception error){
+                    mediaSeeking=false;
                     soundtrackFailed=true;videoFrameReady=false;
                 }
             }
             invalidate();
         }
         long now(){
+            if(mediaSeeking)return frozen;
             long uptime=SystemClock.uptimeMillis();
             long elapsed=uptime-start;
+            // Freeze at the first note until a practice-bar audio seek
+            // has completed; prevents decoder loading time causing MISS.
+            if(practiceMode && !soundtrackStarted)
+                return Math.min(elapsed,Chart.LEAD+practiceStartMs);
             if((song==3 || song==FlagshipSong.SONG_ID) && soundtrackStarted
                     && !soundtrackFailed && soundtrack!=null){
                 if(soundtrackCompleted){
@@ -1171,6 +1256,9 @@ public final class MainActivity extends Activity {
             return event.getEventTime()-start;
         }
         String songTitle(){return song==3?importedTitle:Chart.TITLES[song];}
+        String flagshipBestKey(){
+            return "best-original-moonlake-"+flagshipDifficulty+"-"+keyboardKeys;
+        }
         String bestKey(){
             if(song==FlagshipSong.SONG_ID)
                 return "best-original-moonlake-"+flagshipDifficulty+"-"+keyboardKeys;
@@ -1179,6 +1267,7 @@ public final class MainActivity extends Activity {
                 getEdits(importedDifficulty).encode().hashCode():"best"+song;
         }
         void beginImported() {
+            practiceMode=false;mediaSeeking=false;
             if(importedPitches==null || importedPitches.isEmpty())return;
             if(!prepareSoundtrack()){menu();return;}
             clear();resetPerformance();song=3;
@@ -1189,6 +1278,7 @@ public final class MainActivity extends Activity {
             mode=1;start=SystemClock.uptimeMillis();invalidate();
         }
         void begin(int s) {
+            practiceMode=false;mediaSeeking=false;
             closeSoundtrack();
             clear();resetPerformance();
             if(s==FlagshipSong.SONG_ID) {
@@ -1207,6 +1297,43 @@ public final class MainActivity extends Activity {
             soundtrackStarted=false;
             mode=1;start=SystemClock.uptimeMillis();invalidate();
         }
+
+        /** Each rehearsal pass starts with a 1.2s count-in and native audio. */
+        void beginFlagshipPractice(int firstBar,int endBar,boolean repeat){
+            practiceRuns=0;practiceMisses=0;
+            startFlagshipPracticePass(firstBar,endBar,repeat);
+        }
+        void startFlagshipPracticePass(int firstBar,int endBar,boolean repeat){
+            PracticeRange range=new PracticeRange(firstBar,endBar,repeat);
+            closeSoundtrack();clear();resetPerformance();silence();
+            if(!ensureFlagshipSong() || !prepareFlagshipSoundtrack()){
+                menu();return;
+            }
+            practiceMode=true;practiceLoop=repeat;mediaSeeking=false;
+            practiceStartBar=firstBar;practiceEndBar=endBar;
+            practiceStartMs=range.startMs();
+            chart=new Chart(flagshipSong,flagshipDifficulty,keyboardKeys,
+                firstBar,endBar);
+            song=FlagshipSong.SONG_ID;nextBeat=0;
+            feedback=0;feedbackAt=-10000;feedbackScoredType=Chart.Note.TAP;
+            soundtrackStarted=false;
+            practiceSeekReady=false;
+            mode=1;
+            start=SystemClock.uptimeMillis()-
+                (Chart.LEAD+practiceStartMs-1200);
+            try{
+                soundtrack.setOnSeekCompleteListener(mp->{
+                    if(practiceMode && mode==1 && !soundtrackStarted){
+                        practiceSeekReady=true;invalidate();
+                    }
+                });
+                soundtrack.seekTo((int)practiceStartMs);
+            }catch(Exception error){
+                soundtrackFailed=true;practiceSeekReady=true;
+            }
+            invalidate();
+        }
+
         void finish() {
             chart.advance(Long.MAX_VALUE);
             closeSoundtrack();
