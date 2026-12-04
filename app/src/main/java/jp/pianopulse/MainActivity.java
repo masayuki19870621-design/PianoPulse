@@ -46,6 +46,9 @@ public final class MainActivity extends Activity {
     private long importedDuration;
     private int importedBpm=120;
     private boolean importedMelodyTracked;
+    private boolean importedMelodyOnly=true,importedAutoVolume=true;
+    private double importedSourcePeak,importedSourceRms;
+    private android.media.audiofx.LoudnessEnhancer importedBoost;
     private float[] importedWaveform;
     private String importedHash="";
     private EditableChart[] importedEdits=new EditableChart[ImportedChartBuilder.NAMES.length];
@@ -452,6 +455,8 @@ public final class MainActivity extends Activity {
                     importedDuration=analyzed.durationMs;
                     importedBpm=analyzed.bpm;
                     importedMelodyTracked=analyzed.melodyTracked;
+                    importedSourcePeak=analyzed.sourcePeak;
+                    importedSourceRms=analyzed.sourceRms;
                     importedWaveform=analyzed.waveform;
                     importedHash=mediaHash;
                     importedEdits=new EditableChart[ImportedChartBuilder.NAMES.length];
@@ -473,7 +478,7 @@ public final class MainActivity extends Activity {
     }
     private String editedKey(int difficulty) {
         return (game!=null && game.keyboardKeys==24?"edited-v3-24:":"edited-v2:")+
-            importedHash+":"+difficulty;
+            importedHash+":"+difficulty+(importedMelodyOnly?":lead":"");
     }
     private boolean hasSavedEdits(int difficulty){
         return !importedHash.isEmpty() && getSharedPreferences("pulse",MODE_PRIVATE)
@@ -496,7 +501,7 @@ public final class MainActivity extends Activity {
         }
         if(chart==null)
             chart=EditableChart.generated(importedPitches,importedDuration,difficulty,
-                game==null?12:game.keyboardKeys,importedWaveform);
+                game==null?12:game.keyboardKeys,importedWaveform,importedMelodyOnly);
         importedEdits[difficulty]=chart;
         return chart;
     }
@@ -508,7 +513,7 @@ public final class MainActivity extends Activity {
     private void resetEdits(int difficulty){
         importedEdits[difficulty]=EditableChart.generated(
             importedPitches,importedDuration,difficulty,game.keyboardKeys,
-            importedWaveform);
+            importedWaveform,importedMelodyOnly);
         getSharedPreferences("pulse",MODE_PRIVATE).edit()
             .remove(editedKey(difficulty)).apply();
     }
@@ -553,6 +558,7 @@ public final class MainActivity extends Activity {
                 "ノーツ数: "+chart.count()+" / HOLD: "+holds+" / SLIDE: "+slides+
                 "\n曲の長さ: "+String.format(Locale.US,"%.1f",importedDuration/1000.0)+"秒"+
                 (hasSavedEdits(difficulty)?"\n編集済み譜面を使用":"\n自動生成譜面を使用")+
+                (importedMelodyOnly?"\n主旋律だけ：ON":"\n主旋律だけ：OFF")+
                 (importedMelodyTracked?"\n主旋律優先の音階解析を使用":"\n従来方式で音階解析")+
                 "\n\n音階・長さは推定です。間違った箇所は編集できます。")
             .setPositiveButton("演奏開始",(d,w)->playEdited(difficulty))
@@ -604,6 +610,20 @@ public final class MainActivity extends Activity {
             .setView(content)
             .setNegativeButton("閉じる",null)
             .create();
+        CheckBox leadOnly=new CheckBox(this);
+        leadOnly.setText("主旋律だけを弾く（伴奏のノーツを除外）");
+        leadOnly.setTextColor(0xffe6dac0);
+        leadOnly.setChecked(importedMelodyOnly);
+        leadOnly.setOnCheckedChangeListener((button,checked)->{
+            if(importedMelodyOnly==checked)return;
+            importedMelodyOnly=checked;
+            getSharedPreferences("pulse",MODE_PRIVATE).edit()
+                .putBoolean("importedMelodyOnly",checked).apply();
+            // Keep saved edits in separate namespaces per selection mode.
+            importedEdits=new EditableChart[ImportedChartBuilder.NAMES.length];
+            picker.dismiss();chooseImportedDifficulty();
+        });
+        content.addView(leadOnly);
         final String[] hints={"1音ずつ","初心者向け","少なめ",
             "標準","標準より多め","たくさん"};
         final int[] outlines={0xff88d3b9,0xff82d8cf,0xff78c5d6,
@@ -660,9 +680,9 @@ public final class MainActivity extends Activity {
         }
         TextView footer=new TextView(this);
         footer.setText(anyNotes
-            ?"START・BEGINNERはEASYの音符を間引いて演奏を簡単にします。\n"+
-             "曲の速度は変わりません。プレビュー後に演奏・編集ができます。"
-            :"ノーツが検出されませんでした。音声が明瞭な動画を再取り込みしてください。");
+            ?"主旋律のみON：伴奏・和音をノーツから除外。\n"+
+             "自動採譜のため、違う音は譜面エディタで修正できます。"
+            :"この設定では音階不足です。主旋律だけをOFFにして従来譜面を確認してください。");
         footer.setTextSize(12);
         footer.setTextColor(0xffbdc6cd);
         footer.setGravity(Gravity.CENTER);
@@ -978,6 +998,18 @@ public final class MainActivity extends Activity {
             });
             panel.addView(slider);
         }
+        if(game.song==3){
+            CheckBox normalize=new CheckBox(this);
+            normalize.setText("取り込んだ曲を自動で音量補正（対応端末）");
+            normalize.setTextColor(0xffe8e6d8);
+            normalize.setChecked(importedAutoVolume);
+            normalize.setOnCheckedChangeListener((button,enabled)->{
+                importedAutoVolume=enabled;
+                settings.edit().putBoolean("importedAutoVolume",enabled).apply();
+                updateImportedBoost();
+            });
+            panel.addView(normalize);
+        }
         CheckBox modeToggle=new CheckBox(this);
         modeToggle.setText("リズム重視：判定外の打鍵音を控えめにする");
         modeToggle.setTextColor(0xffe8e6d8);
@@ -1002,8 +1034,8 @@ public final class MainActivity extends Activity {
         TextView note=new TextView(this);
         note.setText("リズム重視ON：判定外の打鍵音を約27%に抑える\n"+
             (game.song==3?
-             "演奏感UP：元動画音を約63%に抑え、正しい打鍵を強調。\n"+
-             "元音源のメロディーは分離しません。\n":"")+
+             "演奏感UP：押したピアノ音を強調しすぎず調整。\n"+
+             "取り込んだ曲は100%の音量で再生できます。\n":"")+
             "押した鍵盤の実際の音階が鳴ります。");
         note.setTextColor(0xffb7c9c7);
         note.setTextSize(12);
@@ -1050,7 +1082,34 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void closeImportedBoost(){
+        if(importedBoost!=null){
+            try{importedBoost.setEnabled(false);}
+            catch(RuntimeException ignored){}
+            try{importedBoost.release();}
+            catch(RuntimeException ignored){}
+            importedBoost=null;
+        }
+    }
+    private void updateImportedBoost(){
+        closeImportedBoost();
+        if(soundtrack==null||!importedAutoVolume)return;
+        int gain=SourceLoudness.gainMillibels(
+            importedSourcePeak,importedSourceRms);
+        if(gain<80)return;
+        try{
+            importedBoost=new android.media.audiofx.LoudnessEnhancer(
+                soundtrack.getAudioSessionId());
+            importedBoost.setTargetGain(gain);
+            importedBoost.setEnabled(true);
+        }catch(RuntimeException unavailable){
+            closeImportedBoost();
+            android.util.Log.w("PianoPulseAudio",
+                "Imported loudness correction unsupported",unavailable);
+        }
+    }
     private void closeSoundtrack() {
+        closeImportedBoost();
         if(soundtrack!=null) {
             try{soundtrack.stop();}catch(Exception ignored){}
             soundtrack.release();soundtrack=null;
@@ -1102,6 +1161,7 @@ public final class MainActivity extends Activity {
                 game==null?100:game.backingPercent,
                 game==null||game.importedPerformanceMode,-1L);
             soundtrack.setVolume(gain,gain);
+            updateImportedBoost();
             videoWidth=soundtrack.getVideoWidth();
             videoHeight=soundtrack.getVideoHeight();
             soundtrackFailed=false;
@@ -1137,6 +1197,10 @@ public final class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        importedMelodyOnly=getSharedPreferences("pulse",MODE_PRIVATE)
+            .getBoolean("importedMelodyOnly",true);
+        importedAutoVolume=getSharedPreferences("pulse",MODE_PRIVATE)
+            .getBoolean("importedAutoVolume",true);
         applyImmersiveGameLayout();
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         FrameLayout layers=new FrameLayout(this);
