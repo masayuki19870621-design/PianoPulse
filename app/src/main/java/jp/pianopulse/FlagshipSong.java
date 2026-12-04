@@ -114,6 +114,21 @@ final class FlagshipSong {
             .thenComparingInt(e->e.key));
         return new FlagshipSong(all);
     }
+    /**
+     * Hand-tuned EASY phrasing. Quiet opening/outro receive breathing space;
+     * middle/refrain grows in density without fabricating any pitches.
+     * All selected notes come from the same authored melody as the backing.
+     */
+    private static boolean easyMelodyNote(Event e) {
+        if(e.bar<4)return e.tick==0 || e.tick==8;
+        if(e.bar<8)return e.tick==0 || e.tick==8 ||
+            (e.tick==12 && (e.bar%2==0));
+        if(e.bar<12)return e.tick==0 || e.tick==4 || e.tick==8;
+        if(e.bar<14)return e.tick==0 || e.tick==4 ||
+            e.tick==8 || e.tick==12;
+        return e.tick==0 || e.tick==8 || (e.bar==15 && e.tick==12);
+    }
+
     List<Chart.Note> chart(int difficulty,int keys){
         PianoKeys.validate(keys);
         if(difficulty<0||difficulty>2)
@@ -122,15 +137,28 @@ final class FlagshipSong {
         for(Event e:events){
             if(e.part=='B')continue;
             if(e.part=='X' && difficulty!=2)continue;
-            if(e.part=='M' && difficulty==0 && e.tick%8!=0)continue;
+            if(e.part=='M' && difficulty==0 && !easyMelodyNote(e))continue;
+            // Two authored legato runs are played as short SLIDEs on HARD.
+            // Their destination's separate TAP is deliberately omitted.
+            if(difficulty==2 && e.part=='M' &&
+                ((e.bar==9 && e.tick==2 && e.key==16) ||
+                 (e.bar==11 && e.tick==2 && e.key==17)))continue;
             int key=keys==24?e.key:e.key%12;
             long at=Chart.LEAD+e.atMs();
             long until=Chart.LEAD+tickToMs(e.tickPosition()+e.length);
             // Graceful, intentional holds only. Short attacks remain TAP.
-            boolean hold=difficulty>0 && e.part=='M' && e.length>=6;
-            Chart.Note n=hold
-                ?new Chart.Note(key,at,Chart.Note.HOLD,until,key)
-                :new Chart.Note(key,at);
+            boolean slide=difficulty==2 && e.part=='M' &&
+                ((e.bar==9 && e.tick==0 && e.key==17) ||
+                 (e.bar==11 && e.tick==0 && e.key==16));
+            int target=e.bar==9?16:17;
+            boolean hold=difficulty>0 && !slide &&
+                e.part=='M' && e.length>=6;
+            Chart.Note n=slide?
+                new Chart.Note(key,at,Chart.Note.SLIDE,
+                    Chart.LEAD+tickToMs(e.tickPosition()+2),
+                    keys==24?target:target%12):
+                hold?new Chart.Note(key,at,Chart.Note.HOLD,until,key):
+                new Chart.Note(key,at);
             boolean duplicate=false;
             for(Chart.Note earlier:result)if(earlier.key==key
                     &&Math.abs(earlier.at-at)<80) {

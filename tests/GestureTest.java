@@ -39,6 +39,25 @@ public final class GestureTest {
         yes(hn.verdict==1 && hold.activeCount()==0,"HOLD perfect at end");
         yes(hold.latestScoredType==Chart.Note.HOLD,"HOLD completion feedback type");
 
+        // Regression: pausing during an unfinished HOLD does not cause MISS.
+        Chart pausedHold=new Chart(2);
+        Chart.Note ph=find(pausedHold,Chart.Note.HOLD);
+        yes(pausedHold.press(123,ph.key,ph.at)==5,"start paused hold");
+        long checkpoint=pausedHold.checkpointForPause(ph.at+250);
+        yes(checkpoint<ph.at && ph.verdict==0 && pausedHold.missed==0,
+            "pause rewinds with no penalty");
+        yes(pausedHold.press(124,ph.key,ph.at)==5,"replayed hold accepted");
+        pausedHold.move(124,ph.key,ph.until-10);
+        pausedHold.advance(ph.until);
+        yes(ph.verdict==1 && pausedHold.missed==0,
+            "replayed hold can finish PERFECT after pause");
+        Chart pausedSlide=new Chart(2);
+        Chart.Note ps=find(pausedSlide,Chart.Note.SLIDE);
+        yes(pausedSlide.press(124,ps.key,ps.at)==5,"start paused slide");
+        pausedSlide.checkpointForPause(ps.at+100);
+        yes(ps.verdict==0 && !ps.started && pausedSlide.missed==0,
+            "pause resets unscored slide without MISS");
+
         Chart hEarly=new Chart(2);
         Chart.Note he=find(hEarly,Chart.Note.HOLD);
         yes(hEarly.press(111,he.key,he.at)==5,"early release setup");

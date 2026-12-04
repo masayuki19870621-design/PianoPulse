@@ -56,6 +56,7 @@ final class Chart {
     private final List<Note> activeGestures=new ArrayList<>();
     int perfect, great, good, missed, combo, bestCombo, latestVerdict;
     int latestScoredType=Note.TAP; // last actually graded TAP/HOLD/SLIDE
+    int perfectStreak, bestPerfectStreak;
 
     Chart(int song){this(song,12);}
     /**
@@ -162,6 +163,8 @@ final class Chart {
         else if(quality==2)great++;
         else if(quality==3)good++;
         else missed++;
+        if(quality==1)bestPerfectStreak=Math.max(bestPerfectStreak,++perfectStreak);
+        else perfectStreak=0;
         if(quality==4)combo=0;
         else bestCombo=Math.max(bestCombo,++combo);
     }
@@ -271,7 +274,51 @@ final class Chart {
         }
         return verdict;
     }
-    /** Explicit interruption for pause, cancellation or app backgrounding. */
+    /**
+     * Pausing with a finger on HOLD/SLIDE should NOT count as a MISS.
+     * Rewind a few hundred ms before the earliest in-progress gesture,
+     * reset only notes from that point, then replay that interval after resume.
+     * This changes no note timestamps or serialized editor formats.
+     * @return rewind chart time, or unchanged paused time if no gesture active.
+     */
+    long checkpointForPause(long pausedAt) {
+        if(activeGestures.isEmpty())return pausedAt;
+        long earliest=pausedAt;
+        for(Note gesture:activeGestures)
+            earliest=Math.min(earliest,gesture.at);
+        long restart=Math.max(0,earliest-450);
+        rewindTo(restart);
+        return restart;
+    }
+
+    /**
+     * Internal rewind for practice and interruptions. Never leaves a stale
+     * pointer or a partially scored HOLD/SLIDE. Keeps judgments before the cut.
+     */
+    void rewindTo(long at){
+        activeGestures.clear();
+        cursor=0;
+        perfect=great=good=missed=combo=bestCombo=perfectStreak=bestPerfectStreak=0;
+        latestVerdict=0;latestScoredType=Note.TAP;
+        for(Note n:notes){
+            if(n.at>=at || (n.started && n.verdict==0)){
+                n.verdict=0;n.started=false;n.reached=false;
+                n.pointer=-1;n.currentKey=-1;n.startQuality=0;
+            } else {
+                // Retain previous judged notes and reconstruct fair streaks.
+                if(n.verdict==1){perfect++;bestPerfectStreak=
+                    Math.max(bestPerfectStreak,++perfectStreak);}
+                else if(n.verdict==2){great++;perfectStreak=0;}
+                else if(n.verdict==3){good++;perfectStreak=0;}
+                else if(n.verdict==4){missed++;perfectStreak=0;}
+                if(n.verdict==4)combo=0;
+                else if(n.verdict>0)bestCombo=Math.max(bestCombo,++combo);
+            }
+            if(n.at+WINDOW<at)cursor++;
+        }
+    }
+
+    /** Explicit interruption for leaving the playfield. */
     int cancelAll(){
         int failures=0;
         for(Note n:activeGestures)if(n.verdict==0){result(n,4);failures++;}
