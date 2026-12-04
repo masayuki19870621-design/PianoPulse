@@ -37,6 +37,7 @@ public final class GestureTest {
         yes(hn.verdict==0,"HOLD persists until the real end");
         hold.advance(hn.until);
         yes(hn.verdict==1 && hold.activeCount()==0,"HOLD perfect at end");
+        yes(hold.latestScoredType==Chart.Note.HOLD,"HOLD completion feedback type");
 
         Chart hEarly=new Chart(2);
         Chart.Note he=find(hEarly,Chart.Note.HOLD);
@@ -59,13 +60,20 @@ public final class GestureTest {
         yes(slide.press(19,sn.key,sn.at)==5,"slide starts");
         slide.advance(sn.at+Chart.WINDOW+1);
         yes(sn.verdict==0,"SLIDE must survive tap expiry");
-        slide.move(19,sn.key,sn.at+250);
-        slide.move(19,sn.targetKey,sn.at+330);
+        yes(!slide.moveWithArrival(19,sn.key,sn.at+250),
+            "staying at origin should not sound another note");
+        yes(!slide.moveWithArrival(19,(sn.key+1)%12,sn.at+270),
+            "crossing unrelated piano keys is silent");
+        yes(slide.moveWithArrival(19,sn.targetKey,sn.at+330),
+            "first genuine slide arrival sounds the destination");
+        yes(!slide.moveWithArrival(19,sn.targetKey,sn.at+340),
+            "destination note only plays once");
         yes(sn.reached,"slide target reached");
         slide.advance(sn.until-1);
         yes(sn.verdict==0,"slide ribbon remains until end");
         slide.advance(sn.until);
         yes(sn.verdict==1,"slide completes with finger at target");
+        yes(slide.latestScoredType==Chart.Note.SLIDE,"SLIDE completion feedback type");
 
         // The last MOVE may be dispatched at precisely the SLIDE endpoint.
         // Judge the arrived target, not the stale location before that MOVE.

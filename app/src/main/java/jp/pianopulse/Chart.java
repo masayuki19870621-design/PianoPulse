@@ -55,6 +55,7 @@ final class Chart {
     private int cursor;
     private final List<Note> activeGestures=new ArrayList<>();
     int perfect, great, good, missed, combo, bestCombo, latestVerdict;
+    int latestScoredType=Note.TAP; // last actually graded TAP/HOLD/SLIDE
 
     Chart(int song){this(song,12);}
     /**
@@ -156,7 +157,7 @@ final class Chart {
 
     private void result(Note n,int quality){
         if(n.verdict!=0)return;
-        n.verdict=quality;latestVerdict=quality;
+        n.verdict=quality;latestVerdict=quality;latestScoredType=n.type;
         if(quality==1)perfect++;
         else if(quality==2)great++;
         else if(quality==3)good++;
@@ -232,19 +233,28 @@ final class Chart {
     }
     /** Movement may cross other keys. A brief detour does not fail a gesture. */
     void move(int pointer,int key,long now){
-        // InputDispatcher can batch the final MOVE at exactly the note end.
-        // Apply the arrived key BEFORE expiration: otherwise advance() would
-        // fail a valid SLIDE because it still saw the previous key.
+        moveWithArrival(pointer,key,now);
+    }
+    /**
+     * Returns true ONCE, only on the first timely arrival at a real SLIDE
+     * destination. The caller may play its destination sound here; traversing
+     * unrelated keys must not fire a flurry of unrelated piano samples.
+     * Existing move() judgment semantics stay the same.
+     */
+    boolean moveWithArrival(int pointer,int key,long now){
+        boolean firstArrival=false;
+        // Apply the arrived key BEFORE expiration: MOVE can occur at until.
         for(Note n:activeGestures)if(n.pointer==pointer && n.verdict==0){
-            // Apply the final target on time, including an event at n.until.
-            // A MOVE delivered after the deadline must not retroactively hit.
             if(now<=n.until){
                 n.currentKey=key;
-                if(n.type==Note.SLIDE && key==n.targetKey && now>=n.at)
+                if(n.type==Note.SLIDE && key==n.targetKey && now>=n.at){
+                    if(!n.reached)firstArrival=true;
                     n.reached=true;
+                }
             }
         }
         advance(now);
+        return firstArrival;
     }
     /** An early release fails; release close to the end is accepted. */
     int release(int pointer,long now){
