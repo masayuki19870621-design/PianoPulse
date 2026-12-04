@@ -90,8 +90,13 @@ final class PianoMelodyExtractor {
                         score*=.48;
                 }
                 if(score<.105)continue;
-                double confidence=Math.min(.98,
-                    .63+.20*Math.min(1,relative)+.12*onset/Math.max(1e-9,level));
+                // Dominant overtones can look "clean" by rise/level alone.
+                // Confidence must reflect the actual spectral prominence
+                // too, otherwise weak accidental notes become full-volume
+                // playable melody events.
+                double contrast=Math.min(1,onset/Math.max(1e-9,level));
+                double confidence=Math.min(.98,Math.max(.35,
+                    .51+.43*Math.min(1,score)+.045*contrast));
                 proposals.add(new Attack(midi,i,
                     Math.max(0,frames.get(i).ms-25),score,confidence));
             }

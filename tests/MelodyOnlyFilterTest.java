@@ -43,6 +43,12 @@ public final class MelodyOnlyFilterTest {
         bassOnly.add(note(57,1020,.90));
         ok(MelodyOnlyFilter.only(bassOnly).size()==3,
             "low-register melodies still supported in isolation");
-        System.out.println("PASS: melody-only notes, bass removed, saved chart roundtrip");
+        List<Chart.DetectedPitch> withGhost=new ArrayList<>(notes);
+        withGhost.add(note(84,222,.55)); // weak octave echo on melody C5
+        withGhost.add(note(78,444,.48)); // weak non-musical transient
+        List<Chart.DetectedPitch> cleaned=MelodyOnlyFilter.only(withGhost);
+        ok(cleaned.size()==melody.length,
+            "weak octave ghosts and non-melodic transients are suppressed");
+        System.out.println("PASS: melody-only notes, bass removed, weak artifacts, saved chart roundtrip");
     }
 }

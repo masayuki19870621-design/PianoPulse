@@ -18,7 +18,7 @@ final class MelodyOnlyFilter {
         if(detected==null)return notes;
         for(Chart.DetectedPitch p:detected){
             if(p!=null && !p.accompaniment && p.midi>=48 && p.midi<=95
-                && p.atMs>=0 && p.confidence>=.35)notes.add(p);
+                && p.atMs>=0 && p.confidence>=.68)notes.add(p);
         }
         Collections.sort(notes,new Comparator<Chart.DetectedPitch>(){
             @Override public int compare(Chart.DetectedPitch a,Chart.DetectedPitch b){
@@ -37,7 +37,7 @@ final class MelodyOnlyFilter {
         Collections.sort(upper);
         boolean upperVoice=upper.size()>=Math.max(5,notes.size()/4);
         int floor=upperVoice?Math.max(62,
-            Math.min(70,upper.get(upper.size()/2)-10)):55;
+            Math.min(70,upper.get(upper.size()/2)-7)):55;
         ArrayList<Chart.DetectedPitch> result=new ArrayList<>();
         for(int i=0;i<notes.size();){
             int j=i+1;
@@ -48,6 +48,28 @@ final class MelodyOnlyFilter {
             for(int k=i;k<j;k++){
                 Chart.DetectedPitch p=notes.get(k);
                 if(upperVoice && p.midi<floor)continue;
+                // Onset directly under a much stronger upper note is
+                // typically the chord's left hand, not a distinct lead.
+                boolean lowerChord=false;
+                if(upperVoice && p.midi<=floor+1)
+                    for(Chart.DetectedPitch higher:notes){
+                        if(higher==p)continue;
+                        if(Math.abs(higher.atMs-p.atMs)<=510 &&
+                           higher.midi>=p.midi+7 && higher.confidence>=.77){
+                            lowerChord=true;break;
+                        }
+                    }
+                if(lowerChord)continue;
+                // Faint C6-like octave ghosts often appear immediately
+                // after a real C5 attack in the FFT piano recording.
+                boolean echo=false;
+                if(p.confidence<.92)
+                    for(int q=result.size()-1;q>=0;q--){
+                        Chart.DetectedPitch prev=result.get(q);
+                        if(p.atMs-prev.atMs>300)break;
+                        if(p.midi-prev.midi==12){echo=true;break;}
+                    }
+                if(echo)continue;
                 double value=p.confidence;
                 value+=.02*Math.max(0,Math.min(12,p.midi-floor));
                 value+=.045*Math.min(1,p.durationMs/600.0);
