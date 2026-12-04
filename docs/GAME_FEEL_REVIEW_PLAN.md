@@ -85,5 +85,5 @@ Each functional change has a specific Git commit, unit-test assertion, and CI ru
 ## Status
 
 - Code audit and plan: documented.
-- P0-A: implementation to follow in a separate commit.
+- P0-A: chart arrangement code and JVM regression tests implemented for v2.17.0. Playtest evidence pending.
 - P0-B/P1/P2, polished original song, physical tablet audio/graphics playtest: **not yet implemented or validated**.
