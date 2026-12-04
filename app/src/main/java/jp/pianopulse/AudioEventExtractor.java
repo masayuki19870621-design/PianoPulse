@@ -78,6 +78,11 @@ final class AudioEventExtractor {
             if(!stable && candidate==after && i+2<frames.size())
                 stable=candidate.midi==frames.get(i+2).midi;
             if(!stable)continue;
+            // A loud unpitched percussion hit can temporarily reveal a
+            // misleading harmonic candidate. Require a clear attack-to-tone
+            // transition rather than a single isolated loudness spike.
+            if(f.rms>reference*3.5 && before.midi<0 && after.midi<0)
+                continue;
             // A weak transient can falsely look like a different note. Demand
             // continuity if there is no strong onset.
             if(!attack && candidate.midi==lastMidi && f.ms-lastAt<260)continue;

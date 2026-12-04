@@ -34,6 +34,7 @@ javac --release 8 -encoding UTF-8 -d "$OUT" \
   app/src/main/java/jp/pianopulse/WaveformEnvelope.java \
   app/src/main/java/jp/pianopulse/TimelineMath.java \
   app/src/main/java/jp/pianopulse/AudioEventExtractor.java \
+  app/src/main/java/jp/pianopulse/HarmonicPitchGuard.java \
   app/src/main/java/jp/pianopulse/SampleLoadTracker.java \
   tests/ChartTest.java tests/StageSettingsTest.java tests/GestureTest.java \
   tests/PlaybackTimelineTest.java tests/ImportedAnalysisTest.java \

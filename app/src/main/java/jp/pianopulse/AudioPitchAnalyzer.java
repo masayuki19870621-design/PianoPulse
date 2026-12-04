@@ -109,6 +109,16 @@ final class AudioPitchAnalyzer {
                 values[midi]=v;
                 if(v>best){best=v;bestMidi=midi;}
             }
+            // A strong fundamental can leak into its octave through harmonics.
+            // Re-rank with a conservative independent-fundamental requirement.
+            bestMidi=-1;best=0;
+            for(int midi=48;midi<=83;midi++){
+                double v=values[midi];
+                if(midi>=60)v=HarmonicPitchGuard.adjusted(v,fundamentals[midi],
+                    fundamentals[midi-12],values[midi-12]);
+                values[midi]=v;
+                if(v>best){best=v;bestMidi=midi;}
+            }
             // Only an independent strong candidate can become a second note;
             // skip simple overtone confusions (octaves and fifth harmonics).
             if(bestMidi>=0)for(int midi=48;midi<=83;midi++){

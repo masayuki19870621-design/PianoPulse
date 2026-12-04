@@ -32,6 +32,20 @@ public final class AudioRobustnessTest {
         yes(c&&e&&g,"melody preserved through loud clip");
         yes(!spike,"isolated one-frame pitch artifact suppressed");
         yes(notes.size()>=3,"correct melodic onset count");
+        yes(HarmonicPitchGuard.adjusted(0.8,0.1,0.7,1.0)<0.5,
+            "weak upper octave is penalized");
+        yes(HarmonicPitchGuard.adjusted(0.8,0.7,0.7,1.0)==0.8,
+            "independent upper fundamental is retained");
+        // Same-pitch repeated onsets must survive when spaced musically.
+        List<AudioEventExtractor.Frame> repeats=new ArrayList<>();
+        for(int i=0;i<48;i++){
+            boolean on=(i==5||i==15||i==25||i==35);
+            repeats.add(new AudioEventExtractor.Frame(i*50L,
+                i<5?-1:60,-1,i<5?.001:.09,on?.58:.015,
+                i<5?0:.94,0));
+        }
+        List<Chart.DetectedPitch> repeated=AudioEventExtractor.extract(repeats);
+        yes(repeated.size()>=4,"repeated piano note onsets remain playable");
         System.out.println("PASS: robust noise threshold and stable pitch onsets");
     }
 }
