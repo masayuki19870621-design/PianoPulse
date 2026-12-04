@@ -6,8 +6,12 @@ import java.util.List;
 final class Chart {
     static final long LEAD = 1900;
     static final int PERFECT = 55, GREAT = 100, WINDOW = 155;
-    static final String[] TITLES = {"きらきら星", "よろこびの歌", "Neon Keys"};
-    static final String[] LEVELS = {"EASY  /  96 BPM", "NORMAL  /  112 BPM", "HARD  /  132 BPM"};
+    // Song index 3 remains the user-imported media path. New authored
+    // flagship is index 4; old score keys and menu cards keep their IDs.
+    static final String[] TITLES = {"きらきら星", "よろこびの歌", "Neon Keys",
+        "取り込んだ曲", FlagshipSong.TITLE};
+    static final String[] LEVELS = {"EASY  /  96 BPM", "NORMAL  /  112 BPM",
+        "HARD  /  132 BPM", "AUTO", "ORIGINAL  /  88 BPM"};
     static final int[] WHITE = {0,2,4,5,7,9,11};
     static final int[] BLACK = {1,3,6,8,10};
     static final int[] BLACK_BOUNDARIES = {1,2,4,5,6};
@@ -59,6 +63,8 @@ final class Chart {
      * In 24-key mode a full phrase changes octave, never individual notes.
      */
     Chart(int song,int keys) {
+        if(song<0||song>=3)
+            throw new IllegalArgumentException("Use the authored song constructor");
         keyCount=PianoKeys.validate(keys);
         beat = 60000 / new int[]{96,112,132}[song];
         int[][] seq;
@@ -101,6 +107,16 @@ final class Chart {
             i++;
         }
         end = notes.get(notes.size()-1).at + Math.max(650, beat);
+    }
+
+    /** A composed flagship chart; the same score supplies its recorded backing. */
+    Chart(FlagshipSong authored,int difficulty,int keys){
+        if(authored==null)throw new IllegalArgumentException("Missing original score");
+        keyCount=PianoKeys.validate(keys);
+        beat=60000/FlagshipSong.BPM;
+        notes.addAll(authored.chart(difficulty,keyCount));
+        if(notes.isEmpty())throw new IllegalArgumentException("Empty original chart");
+        end=LEAD+FlagshipSong.durationMs()+2600;
     }
 
     /** Creates a NORMAL chart by default, retaining the previous API. */
