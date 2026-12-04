@@ -50,9 +50,13 @@ public final class PianoMelodyExtractorTest {
         legacy.add(new Chart.DetectedPitch(64,180,500,.87));
         List<Chart.DetectedPitch> mix=PianoMelodyExtractor.withOptionalChords(
             picked,legacy);
-        for(Chart.DetectedPitch p:mix)
-            if(p.midi==57 || p.midi==64)
-                check(p.accompaniment,"accompaniment must be explicitly tagged");
+        for(Chart.DetectedPitch p:mix){
+            boolean wasLead=false;
+            for(Chart.DetectedPitch lead:picked)
+                if(p==lead){wasLead=true;break;}
+            if(!wasLead)
+                check(p.accompaniment,"only newly appended notes are accompaniment");
+        }
         List<Chart.Note> easy=ImportedChartBuilder.build(mix,14000,
             ImportedChartBuilder.EASY,24);
         List<Chart.Note> hard=ImportedChartBuilder.build(mix,14000,
