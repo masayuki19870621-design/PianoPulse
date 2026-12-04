@@ -14,6 +14,18 @@ public final class PerformanceFeedbackTest {
         yes(PerformanceFeedback.durationMs(1,Chart.Note.HOLD)>
             PerformanceFeedback.durationMs(1,Chart.Note.TAP),
             "gesture feedback linger");
+        yes(PerformanceFeedback.underlineWidth(1,Chart.Note.SLIDE,1f)>
+            PerformanceFeedback.underlineWidth(1,Chart.Note.HOLD,1f),
+            "slide accent is longer than hold");
+        yes(PerformanceFeedback.underlineWidth(1,Chart.Note.HOLD,1f)>
+            PerformanceFeedback.underlineWidth(1,Chart.Note.TAP,1f),
+            "hold accent is longer than tap");
+        yes(PerformanceFeedback.accentAlpha(4,Chart.Note.HOLD,0f)==0,
+            "miss has no success accent");
+        yes(PerformanceFeedback.accentAlpha(1,Chart.Note.HOLD,1f)==0,
+            "success accent fades completely");
+        yes(PerformanceFeedback.underlineWidth(2,Chart.Note.SLIDE,-1f)>=0f,
+            "out of range phase clamps");
         System.out.println("PASS: musical gesture feedback labels");
     }
 }

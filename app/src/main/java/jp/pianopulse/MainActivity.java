@@ -2121,20 +2121,20 @@ public final class MainActivity extends Activity {
                 float y=fieldTop+(line-fieldTop)*.53f-lift;
                 center(c,PerformanceFeedback.label(feedback,feedbackScoredType),
                     y,feedbackScoredType==Chart.Note.TAP?22*dp:20*dp,faded);
-                // Five consecutive PERFECTs: a short, restrained tint
-                // following the existing text; no new particles or screen shake.
-                if(feedback==1 && chart!=null && chart.perfectStreak>=5){
-                    int alpha=(int)(84*VisualMotion.fade(phase));
-                    p.setColor(android.graphics.Color.argb(alpha,218,204,164));
-                    p.setStrokeWidth(dp);
-                    c.drawLine(w*.456f,y+11*dp,w*.544f,y+11*dp,p);
-                }
-                // One very small success underline, not a flashing effect.
-                if(feedback<=3 && feedbackScoredType!=Chart.Note.TAP){
-                    p.setColor(android.graphics.Color.argb(
-                        (int)(106*VisualMotion.fade(phase)),220,206,172));
+                // A single quiet accent conveys a sustained HOLD or a
+                // traversed SLIDE; TAP remains brief and narrow.
+                // This is visual-only and never indicates an unearned hit.
+                if(feedback<=3){
+                    float width=PerformanceFeedback.underlineWidth(
+                        feedback,feedbackScoredType,phase)*w;
+                    int alpha=PerformanceFeedback.accentAlpha(
+                        feedback,feedbackScoredType,phase);
+                    if(feedback==1 && chart!=null && chart.perfectStreak>=5)
+                        alpha=Math.min(130,alpha+Math.round(20*(1f-phase)));
+                    p.setColor(android.graphics.Color.argb(alpha,218,207,173));
                     p.setStrokeWidth(Math.max(dp,1f));
-                    c.drawLine(w*.466f,y+11*dp,w*.534f,y+11*dp,p);
+                    c.drawLine(w*.5f-width*.5f,y+11*dp,
+                        w*.5f+width*.5f,y+11*dp,p);
                 }
             }
             if(mode==2){
